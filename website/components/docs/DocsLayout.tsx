@@ -1,19 +1,17 @@
 "use client";
 
-import { useState } from "react";
-import { FiMenu, FiX, FiChevronRight } from "react-icons/fi";
+import { useEffect, useMemo, useState } from "react";
+import { FiMenu, FiX, FiChevronRight, FiSearch } from "react-icons/fi";
 import Link from "next/link";
 
 interface NavLink {
   id: string;
   label: string;
-  icon?: string;
   subtext?: string;
 }
 
 interface NavSection {
   title: string;
-  badge?: string;
   links: NavLink[];
 }
 
@@ -24,7 +22,7 @@ const sections: NavSection[] = [
       { id: "introduction", label: "Introduction" },
       { id: "installation", label: "Installation" },
       { id: "quick-start", label: "Quick Start" },
-      { id: "presets", label: "Presets", icon: "⚡" },
+      { id: "presets", label: "Presets" },
     ],
   },
   {
@@ -35,41 +33,42 @@ const sections: NavSection[] = [
       { id: "validation-schemas", label: "Validation Schemas" },
       { id: "custom-code", label: "Custom Code Preservation" },
       { id: "endpoint-filtering", label: "Endpoint Filtering" },
-      { id: "python-generation", label: "Python Codegen", icon: "🐍" },
+      { id: "python-generation", label: "Python Codegen" },
     ],
   },
   {
-    title: "🚀 Client Generation",
+    title: "Client Generation",
     links: [
+      { id: "client-generation", label: "Overview" },
       {
-        id: "client-generation",
-        label: "Overview",
-        icon: "⭐",
-      },
-      {
-        id: "client-generation",
+        id: "client-fetch",
         label: "Fetch Client",
         subtext: "Native browser API",
       },
       {
-        id: "client-generation",
+        id: "client-axios",
         label: "Axios Client",
-        subtext: "Popular HTTP client",
+        subtext: "Extensible ApiClient",
       },
       {
-        id: "client-generation",
+        id: "client-react-query",
         label: "React Query",
-        subtext: "TanStack Query hooks",
+        subtext: "TanStack Query v5 hooks",
       },
       {
-        id: "client-generation",
+        id: "client-swr",
         label: "SWR Hooks",
-        subtext: "Vercel's data fetching",
+        subtext: "Vercel data fetching",
       },
       {
-        id: "client-generation",
+        id: "client-rtk-query",
         label: "RTK Query",
         subtext: "Redux Toolkit Query",
+      },
+      {
+        id: "client-extensible",
+        label: "ApiClient & Generics",
+        subtext: "Subclassing & returnType",
       },
     ],
   },
@@ -77,16 +76,17 @@ const sections: NavSection[] = [
     title: "Usage & CLI",
     links: [
       { id: "cli-usage", label: "CLI Commands" },
-      { id: "doctor", label: "Diagnostic Doctor", icon: "🩺" },
-      { id: "purge", label: "Stale File Purge", icon: "🧹" },
+      { id: "ci-pinning", label: "CI Pinning & Diff" },
+      { id: "doctor", label: "Diagnostic Doctor" },
+      { id: "purge", label: "Stale File Purge" },
       { id: "programmatic-usage", label: "Programmatic API" },
-      { id: "mcp-integration", label: "AI Agent (MCP)", icon: "🤖" },
+      { id: "mcp-integration", label: "AI Agent (MCP)" },
     ],
   },
   {
     title: "Resources",
     links: [
-      { id: "error-codes", label: "Error Code Reference", icon: "⚠️" },
+      { id: "error-codes", label: "Error Code Reference" },
       { id: "api-reference", label: "API Reference" },
       { id: "troubleshooting", label: "Troubleshooting" },
       { id: "changelog", label: "Changelog" },
@@ -100,8 +100,53 @@ export default function DocsLayout({
   children: React.ReactNode;
 }) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [activeId, setActiveId] = useState<string>("introduction");
+  const [query, setQuery] = useState("");
+
+  const filteredSections = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return sections;
+    return sections
+      .map((sec) => ({
+        ...sec,
+        links: sec.links.filter(
+          (l) =>
+            l.label.toLowerCase().includes(q) ||
+            (l.subtext && l.subtext.toLowerCase().includes(q)) ||
+            sec.title.toLowerCase().includes(q)
+        ),
+      }))
+      .filter((sec) => sec.links.length > 0);
+  }, [query]);
+
+  useEffect(() => {
+    const ids = Array.from(
+      new Set(sections.flatMap((s) => s.links.map((l) => l.id)))
+    );
+    const elements = ids
+      .map((id) => document.getElementById(id))
+      .filter((el): el is HTMLElement => el !== null);
+
+    if (elements.length === 0) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((e) => e.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        if (visible.length > 0 && visible[0].target.id) {
+          setActiveId(visible[0].target.id);
+        }
+      },
+      { rootMargin: "-90px 0px -65% 0px", threshold: 0.01 }
+    );
+
+    elements.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, []);
 
   const scrollToSection = (id: string) => {
+    setActiveId(id);
     const element = document.getElementById(id);
     if (element) {
       element.scrollIntoView({ behavior: "smooth" });
@@ -110,88 +155,143 @@ export default function DocsLayout({
   };
 
   return (
-    <div className="pt-16 min-h-screen bg-gray-50 dark:bg-gray-900">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="flex gap-8">
+    <div className="min-h-screen bg-[var(--bg)]">
+      <div className="mx-auto max-w-[1360px] px-4 py-8 sm:px-6 lg:px-8">
+        <div className="flex items-start gap-8">
+          {/* Mobile Backdrop Scrim */}
+          {isSidebarOpen && (
+            <div
+              onClick={() => setIsSidebarOpen(false)}
+              aria-hidden="true"
+              className="fixed inset-0 z-30 bg-[#141413]/50 lg:hidden"
+            />
+          )}
+
           {/* Mobile Sidebar Toggle */}
           <button
+            type="button"
             onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-            className="lg:hidden fixed bottom-4 right-4 z-50 bg-blue-600 text-white p-3 rounded-full shadow-lg"
+            aria-label={
+              isSidebarOpen
+                ? "Close documentation menu"
+                : "Open documentation menu"
+            }
+            className="fixed bottom-4 right-4 z-50 rounded-[2px] border border-[var(--border-strong)] bg-[var(--ink)] p-3 text-[var(--bg)] lg:hidden"
           >
             {isSidebarOpen ? (
-              <FiX className="text-xl" />
+              <FiX className="h-5 w-5" />
             ) : (
-              <FiMenu className="text-xl" />
+              <FiMenu className="h-5 w-5" />
             )}
           </button>
 
           {/* Sidebar */}
           <aside
-            className={`fixed lg:sticky top-20 h-[calc(100vh-5rem)] overflow-y-auto bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-6 transition-all z-40 ${
-              isSidebarOpen
-                ? "left-4 right-4 lg:left-0 lg:right-auto"
-                : "-left-full lg:left-0"
-            } lg:w-64 flex-shrink-0`}
+            className={`fixed top-16 z-40 h-[calc(100vh-4.5rem)] w-64 shrink-0 overflow-y-auto rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface)] p-5 transition-all lg:sticky lg:top-20 ${
+              isSidebarOpen ? "left-4" : "-left-full lg:left-0"
+            }`}
           >
-            <nav className="space-y-6">
-              {sections.map((section, idx) => (
-                <div key={idx}>
-                  <div className="flex items-center gap-2 mb-3">
-                    <h3 className="text-xs font-semibold text-gray-500 dark:text-gray-300 uppercase tracking-wider">
+            {/* Instant Section Filter */}
+            <div className="mb-5">
+              <label htmlFor="docs-filter" className="sr-only">
+                Filter documentation sections
+              </label>
+              <div className="relative flex items-center">
+                <FiSearch className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-[var(--ink-muted)]" />
+                <input
+                  id="docs-filter"
+                  type="text"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Filter docs..."
+                  className="w-full rounded-[2px] border border-[var(--border)] bg-[var(--bg)] py-1.5 pl-8 pr-7 font-mono text-xs text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--ink)] focus:outline-none"
+                />
+                {query && (
+                  <button
+                    type="button"
+                    onClick={() => setQuery("")}
+                    aria-label="Clear filter"
+                    className="absolute right-2 text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                  >
+                    <FiX className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <nav aria-label="Documentation sections" className="space-y-6">
+              {filteredSections.length === 0 ? (
+                <p className="font-mono text-xs text-[var(--ink-muted)]">
+                  No matching section.
+                </p>
+              ) : (
+                filteredSections.map((section, idx) => (
+                  <div key={idx}>
+                    <h3 className="mb-2.5 border-b border-[var(--border)] pb-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--ink-muted)]">
                       {section.title}
                     </h3>
-                    {section.badge && (
-                      <span className="px-2 py-0.5 text-[10px] font-bold bg-blue-100 dark:bg-blue-900 text-blue-600 dark:text-blue-300 rounded-full">
-                        {section.badge}
-                      </span>
-                    )}
-                  </div>
-                  <ul className="space-y-1">
-                    {section.links.map((link, linkIdx) => (
-                      <li key={`${link.id}-${linkIdx}`}>
-                        <button
-                          onClick={() => scrollToSection(link.id)}
-                          className="group flex items-start text-gray-700 dark:text-gray-300 hover:text-red-600 dark:hover:text-red-400 transition-colors w-full text-left py-1.5 px-2 rounded hover:bg-gray-50 dark:hover:bg-gray-700/50"
-                        >
-                          {link.icon ? (
-                            <span className="text-sm mr-2 mt-0.5">
-                              {link.icon}
-                            </span>
-                          ) : (
-                            <FiChevronRight className="text-sm mr-2 mt-1 opacity-0 group-hover:opacity-100 transition-opacity" />
-                          )}
-                          <div className="flex-1">
-                            <div className="text-sm font-medium">
-                              {link.label}
-                            </div>
-                            {link.subtext && (
-                              <div className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-                                {link.subtext}
+                    <ul className="space-y-0.5">
+                      {section.links.map((link, linkIdx) => {
+                        const isActive = activeId === link.id;
+                        return (
+                          <li key={`${link.id}-${linkIdx}`}>
+                            <button
+                              type="button"
+                              onClick={() => scrollToSection(link.id)}
+                              className={`group flex w-full items-start border-l-2 px-2.5 py-1.5 text-left transition-colors ${
+                                isActive
+                                  ? "border-l-[var(--accent)] bg-[var(--recessed)] text-[var(--ink)]"
+                                  : "border-l-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg)] hover:text-[var(--ink)]"
+                              }`}
+                            >
+                              <FiChevronRight
+                                className={`mr-1.5 mt-1 h-3 w-3 shrink-0 transition-opacity ${
+                                  isActive
+                                    ? "text-[var(--accent)] opacity-100"
+                                    : "opacity-0 group-hover:opacity-100"
+                                }`}
+                              />
+                              <div className="flex-1">
+                                <div className="text-sm font-medium">
+                                  {link.label}
+                                </div>
+                                {link.subtext && (
+                                  <div className="mt-0.5 font-mono text-[11px] text-[var(--ink-muted)]">
+                                    {link.subtext}
+                                  </div>
+                                )}
                               </div>
-                            )}
-                          </div>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                ))
+              )}
             </nav>
 
-            <div className="mt-8 pt-6 border-t border-gray-200 dark:border-gray-700">
+            <div className="mt-8 flex items-center justify-between border-t border-[var(--border)] pt-5 font-mono text-xs">
               <Link
-                href={"/"}
-                className="text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 text-sm font-medium"
+                href="/"
+                className="font-semibold uppercase tracking-[0.06em] text-[var(--accent)] hover:underline"
               >
-                ← Back to Home
+                ← Home
               </Link>
+              <button
+                type="button"
+                onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+                className="uppercase tracking-[0.06em] text-[var(--ink-muted)] hover:text-[var(--ink)]"
+              >
+                ↑ Top
+              </button>
             </div>
           </aside>
 
           {/* Main Content */}
-          <main className="flex-1 bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-8 lg:p-12">
+          <div className="min-w-0 flex-1 rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface)] p-6 sm:p-8 lg:p-12">
             {children}
-          </main>
+          </div>
         </div>
       </div>
     </div>

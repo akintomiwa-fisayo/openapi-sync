@@ -2,49 +2,182 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --font-display: "Archivo";
+  --font-sans: "IBM Plex Sans";
+  --font-mono: "IBM Plex Mono";
+  --bg: #F5F3EE;
+  --surface: #FDFCF9;
+  --recessed: #EAE6DD;
+  --ink: #141413;
+  --ink-secondary: #4F4D47;
+  --ink-muted: #757168;
+  --border: #D2CDC2;
+  --border-strong: #141413;
+  --accent: #D9381E;
+  --accent-hover: #B62A13;
+  --accent-tint: #FBECE9;
+  --code-bg: #161614;
+  --code-bar: #1F1F1C;
+  --code-border: #2F2E2A;
+  --ok: #256B45;
+  --ok-tint: #E7F2EC;
+}
+
+.dark {
+  --bg: #111110;
+  --surface: #181816;
+  --recessed: #21211E;
+  --ink: #F2EFE9;
+  --ink-secondary: #B5B0A6;
+  --ink-muted: #848076;
+  --border: #2D2C28;
+  --border-strong: #52504A;
+  --accent: #F04E32;
+  --accent-hover: #FF6448;
+  --accent-tint: #2B1814;
+  --code-bg: #0C0C0B;
+  --code-bar: #151513;
+  --code-border: #2C2B27;
+  --ok: #59B480;
+  --ok-tint: #14261B;
+}
+
 @layer base {
   html {
     scroll-behavior: smooth;
   }
 
   body {
-    @apply bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 transition-colors duration-200;
+    background-color: var(--bg);
+    color: var(--ink);
+  }
+
+  section[id] {
+    scroll-margin-top: 4.5rem;
   }
 }
 
-@layer components {
-  .code-block {
-    @apply bg-gray-900 text-gray-100 rounded-lg p-4 overflow-x-auto;
-  }
-
-  .prose-code {
-    @apply bg-gray-100 text-gray-800 px-2 py-1 rounded text-sm;
-  }
-
-  .gradient-primary {
-    @apply bg-gradient-to-r from-red-600 to-rose-500;
-  }
-
-  .gradient-bg {
-    @apply bg-gradient-to-br from-red-50 via-white to-rose-50;
-  }
+/* Bespoke zero-purple PrismJS syntax theme */
+.code-prism {
+  color: #EBE8DF;
 }
 
-/* Custom scrollbar */
+.code-prism .token.comment,
+.code-prism .token.prolog,
+.code-prism .token.doctype,
+.code-prism .token.cdata {
+  color: #7D796F;
+  font-style: italic;
+}
+
+.code-prism .token.punctuation,
+.code-prism .token.operator {
+  color: #9E998E;
+}
+
+.code-prism .token.keyword,
+.code-prism .token.atrule,
+.code-prism .token.important {
+  color: #F2715A;
+}
+
+.code-prism .token.string,
+.code-prism .token.char,
+.code-prism .token.attr-value,
+.code-prism .token.regex {
+  color: #8FD19E;
+}
+
+.code-prism .token.function,
+.code-prism .token.class-name,
+.code-prism .token.maybe-class-name,
+.code-prism .token.builtin {
+  color: #F0C674;
+}
+
+.code-prism .token.number,
+.code-prism .token.boolean,
+.code-prism .token.constant,
+.code-prism .token.symbol {
+  color: #7EB6E6;
+}
+
+.code-prism .token.property,
+.code-prism .token.attr-name,
+.code-prism .token.tag {
+  color: #E5DFD3;
+}
+
+.code-prism .token.variable,
+.code-prism .token.parameter {
+  color: #EBE8DF;
+}
+
+.code-prism .token.deleted {
+  color: #F2715A;
+  background-color: #2D1714;
+  display: inline-block;
+  width: 100%;
+}
+
+.code-prism .token.inserted {
+  color: #8FD19E;
+  background-color: #14261B;
+  display: inline-block;
+  width: 100%;
+}
+
+/* Documentation typography & architectural tables */
+.docs-prose h1,
+.docs-prose h2,
+.docs-prose h3,
+.docs-prose h4 {
+  font-family: var(--font-display), system-ui, sans-serif;
+  letter-spacing: -0.025em;
+  color: var(--ink);
+  scroll-margin-top: 5.5rem;
+}
+
+.docs-prose > section[id] + section[id] {
+  border-top: 1px solid var(--border);
+  padding-top: 3rem;
+}
+
+.docs-prose :not(pre) > code {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 0.85em;
+  background-color: var(--recessed);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  padding: 0.1rem 0.35rem;
+  color: var(--ink);
+}
+
+.docs-prose table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.docs-prose th,
+.docs-prose td {
+  border-color: var(--border);
+}
+
+/* Subtle industrial scrollbar */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #f1f1f1;
+  background: var(--recessed);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #888;
-  border-radius: 4px;
+  background: var(--border);
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #555;
+  background: var(--ink-muted);
 }

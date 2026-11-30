@@ -6,29 +6,33 @@ import { getVideoTutorial } from "@/lib/videoTutorials";
 import versionsData from "@/lib/changelog-data.json";
 
 export default function DocsContent() {
-  const comingSoonId = "vmUVIqhZrHg";
   return (
-    <div className="prose prose-gray dark:prose-invert max-w-none prose-headings:text-gray-900 dark:prose-headings:text-white prose-h1:text-gray-900 dark:prose-h1:text-white prose-h2:text-gray-900 dark:prose-h2:text-white prose-h3:text-gray-900 dark:prose-h3:text-white prose-h4:text-gray-900 dark:prose-h4:text-white prose-p:text-gray-600 dark:prose-p:text-gray-300 prose-strong:text-gray-900 dark:prose-strong:text-white prose-code:text-gray-900 dark:prose-code:text-white">
+    <div className="docs-prose max-w-none">
       {/* Introduction */}
       <section id="introduction" className="mb-16">
-        <h1 className="text-4xl font-bold text-gray-900 dark:text-white mb-4">
+        <div className="mb-3 font-mono text-xs font-semibold uppercase tracking-[0.12em] text-[var(--accent)]">
+          00 / REFERENCE DOCUMENTATION
+        </div>
+        <h1 className="text-4xl font-extrabold text-[var(--ink)] mb-4">
           Documentation
         </h1>
-        <p className="text-xl text-gray-600 dark:text-gray-300 mb-6">
+        <p className="text-xl text-[var(--ink-secondary)] mb-6">
           OpenAPI Sync is a powerful developer tool that automates the
           generation of TypeScript types, API clients (Fetch, Axios, React
           Query, SWR, RTK Query), runtime validation schemas (Zod, Yup, Joi),
           and endpoint definitions from your OpenAPI specifications in
           real-time.
         </p>
-        <div className="bg-red-50 dark:bg-red-900/20 border-l-4 border-red-600 dark:border-red-500 p-4 rounded mb-6">
-          <p className="text-sm text-gray-700 dark:text-gray-300 mb-0">
+        <div className="bg-[var(--accent-tint)] border-l-2 border-[var(--accent)] p-4 rounded-[2px] mb-6">
+          <p className="text-sm text-[var(--ink-secondary)] mb-0">
             <strong>Latest Version:</strong> {versionsData[0].version} - {versionsData[0].changes[0]}
           </p>
         </div>
 
         <VideoTutorial
-          videoId={getVideoTutorial("introduction")?.videoId || comingSoonId}
+          src={getVideoTutorial("introduction")?.src}
+          poster={getVideoTutorial("introduction")?.poster}
+          videoId={getVideoTutorial("introduction")?.videoId}
           title={
             getVideoTutorial("introduction")?.title ||
             "Getting Started with OpenAPI Sync"
@@ -40,12 +44,14 @@ export default function DocsContent() {
 
       {/* Installation */}
       <section id="installation" className="mb-16">
-        <h2 className="text-3xl font-bold text-gray-900 dark:text-white mb-4">
+        <h2 className="text-3xl font-bold text-[var(--ink)] mb-4">
           Installation
         </h2>
 
         <VideoTutorial
-          videoId={getVideoTutorial("installation")?.videoId || comingSoonId}
+          src={getVideoTutorial("installation")?.src}
+          poster={getVideoTutorial("installation")?.poster}
+          videoId={getVideoTutorial("installation")?.videoId}
           title={
             getVideoTutorial("installation")?.title || "Installation & Setup"
           }
@@ -53,7 +59,7 @@ export default function DocsContent() {
           duration={getVideoTutorial("installation")?.duration}
         />
 
-        <p className="text-gray-600 dark:text-gray-300 mb-4">
+        <p className="text-[var(--ink-secondary)] mb-4">
           Install OpenAPI Sync using your preferred package manager:
         </p>
         <CodeBlock
@@ -79,12 +85,14 @@ npx openapi-sync`}
 
       {/* Quick Start */}
       <section id="quick-start" className="mb-16">
-        <h2 className="text-3xl font-bold text-gray-900 dark:text-white mb-4">
+        <h2 className="text-3xl font-bold text-[var(--ink)] mb-4">
           Quick Start
         </h2>
 
         <VideoTutorial
-          videoId={getVideoTutorial("quickStart")?.videoId || comingSoonId}
+          src={getVideoTutorial("quickStart")?.src}
+          poster={getVideoTutorial("quickStart")?.poster}
+          videoId={getVideoTutorial("quickStart")?.videoId}
           title={
             getVideoTutorial("quickStart")?.title || "Quick Start Tutorial"
           }
@@ -92,10 +100,10 @@ npx openapi-sync`}
           duration={getVideoTutorial("quickStart")?.duration}
         />
 
-        <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3">
+        <h3 className="text-xl font-semibold text-[var(--ink)] mb-3">
           1. Create Configuration
         </h3>
-        <p className="text-gray-600 dark:text-gray-300 mb-4">
+        <p className="text-[var(--ink-secondary)] mb-4">
           Create a configuration file in your project root:
         </p>
         <CodeBlock
@@ -110,12 +118,12 @@ npx openapi-sync`}
           language="json"
         />
 
-        <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3 mt-6">
+        <h3 className="text-xl font-semibold text-[var(--ink)] mb-3 mt-6">
           2. Run Sync Command
         </h3>
         <CodeBlock code={`npx openapi-sync`} language="bash" />
 
-        <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3 mt-6">
+        <h3 className="text-xl font-semibold text-[var(--ink)] mb-3 mt-6">
           3. Use Generated Code
         </h3>
         <CodeBlock
@@ -138,234 +146,234 @@ const pet: IPet = {
       {/* Presets */}
       <section id="presets" className="mb-16">
         <div className="flex items-center gap-3 mb-4">
-          <h2 className="text-3xl font-bold text-gray-900 dark:text-white mb-0">
+          <h2 className="text-3xl font-bold text-[var(--ink)] mb-0">
             Presets
           </h2>
-          <span className="bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400 text-xs px-2.5 py-1 rounded-full font-semibold border border-red-200 dark:border-red-800">
+          <span className="bg-[var(--accent-tint)] text-[var(--accent)] text-xs px-2.5 py-1 rounded-[2px] font-semibold border border-[var(--accent)]">
             Zero-Config
           </span>
         </div>
 
-        <p className="text-gray-600 dark:text-gray-300 mb-6">
-          Presets bundle opinionated defaults for popular frameworks, HTTP clients, and runtime validation libraries into a single name. Instead of configuring dozens of settings manually, simply select a preset during <code className="text-red-600 dark:text-red-400">npx openapi-sync init</code> or declare <code className="text-red-600 dark:text-red-400">&quot;preset&quot;: &quot;&lt;name&gt;&quot;</code> in your config file. Any explicit configuration you provide will cleanly override preset defaults.
+        <p className="text-[var(--ink-secondary)] mb-6">
+          Presets bundle opinionated defaults for popular frameworks, HTTP clients, and runtime validation libraries into a single name. Instead of configuring dozens of settings manually, simply select a preset during <code className="text-[var(--accent)]">npx openapi-sync init</code> or declare <code className="text-[var(--accent)]">&quot;preset&quot;: &quot;&lt;name&gt;&quot;</code> in your config file. Any explicit configuration you provide will cleanly override preset defaults.
         </p>
 
-        <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3">
+        <h3 className="text-xl font-semibold text-[var(--ink)] mb-3">
           Available Presets
         </h3>
 
         <div className="overflow-x-auto mb-8">
-          <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700 border border-gray-200 dark:border-gray-700 rounded-lg">
-            <thead className="bg-gray-50 dark:bg-gray-800">
+          <table className="min-w-full divide-y divide-[var(--border)] border border-[var(--border)] rounded-[2px]">
+            <thead className="bg-[var(--recessed)]">
               <tr>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">
+                <th className="px-4 py-3 text-left text-xs font-medium text-[var(--ink-muted)] uppercase">
                   Preset Name
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">
+                <th className="px-4 py-3 text-left text-xs font-medium text-[var(--ink-muted)] uppercase">
                   Target Framework / HTTP Client
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">
+                <th className="px-4 py-3 text-left text-xs font-medium text-[var(--ink-muted)] uppercase">
                   Validation Library
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">
+                <th className="px-4 py-3 text-left text-xs font-medium text-[var(--ink-muted)] uppercase">
                   Features Configured
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">
+                <th className="px-4 py-3 text-left text-xs font-medium text-[var(--ink-muted)] uppercase">
                   Dependencies
                 </th>
               </tr>
             </thead>
-            <tbody className="bg-white dark:bg-gray-900 divide-y divide-gray-200 dark:divide-gray-700">
-              <tr className="hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors">
-                <td className="px-4 py-3 text-sm font-mono font-bold text-red-600 dark:text-red-400 whitespace-nowrap">
+            <tbody className="bg-[var(--surface)] divide-y divide-[var(--border)]">
+              <tr className="hover:bg-[var(--bg)] transition-colors">
+                <td className="px-4 py-3 text-sm font-mono font-bold text-[var(--accent)] whitespace-nowrap">
                   <div>react-query-zod</div>
-                  <span className="inline-block mt-1 bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400 text-[10px] px-2 py-0.5 rounded-full font-semibold">
+                  <span className="inline-block mt-1 bg-[var(--ok-tint)] text-[var(--ok)] text-[10px] px-2 py-0.5 rounded-[2px] font-semibold">
                     Recommended
                   </span>
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-900 dark:text-white">
+                <td className="px-4 py-3 text-sm text-[var(--ink)]">
                   <span className="font-medium">TanStack React Query v5</span>
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
-                  <span className="bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 px-2 py-0.5 rounded text-xs font-mono font-semibold">
+                <td className="px-4 py-3 text-sm text-[var(--ink-secondary)]">
+                  <span className="bg-[var(--recessed)] text-[var(--ink)] px-2 py-0.5 rounded-[2px] text-xs font-mono font-semibold">
                     Zod
                   </span>
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
+                <td className="px-4 py-3 text-sm text-[var(--ink-secondary)]">
                   Typed Query &amp; Mutation hooks, Zod schemas, preserved custom code, operationId naming
                 </td>
-                <td className="px-4 py-3 text-xs font-mono text-gray-600 dark:text-gray-400 whitespace-nowrap">
+                <td className="px-4 py-3 text-xs font-mono text-[var(--ink-muted)] whitespace-nowrap">
                   npm i @tanstack/react-query axios zod
                 </td>
               </tr>
-              <tr className="hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors">
-                <td className="px-4 py-3 text-sm font-mono font-bold text-gray-900 dark:text-white whitespace-nowrap">
+              <tr className="hover:bg-[var(--bg)] transition-colors">
+                <td className="px-4 py-3 text-sm font-mono font-bold text-[var(--ink)] whitespace-nowrap">
                   react-query-yup
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-900 dark:text-white">
+                <td className="px-4 py-3 text-sm text-[var(--ink)]">
                   <span className="font-medium">TanStack React Query v5</span>
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
-                  <span className="bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 px-2 py-0.5 rounded text-xs font-mono font-semibold">
+                <td className="px-4 py-3 text-sm text-[var(--ink-secondary)]">
+                  <span className="bg-[var(--recessed)] text-[var(--ink)] px-2 py-0.5 rounded-[2px] text-xs font-mono font-semibold">
                     Yup
                   </span>
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
+                <td className="px-4 py-3 text-sm text-[var(--ink-secondary)]">
                   Typed Query &amp; Mutation hooks, Yup validation schemas, preserved custom code
                 </td>
-                <td className="px-4 py-3 text-xs font-mono text-gray-600 dark:text-gray-400 whitespace-nowrap">
+                <td className="px-4 py-3 text-xs font-mono text-[var(--ink-muted)] whitespace-nowrap">
                   npm i @tanstack/react-query axios yup
                 </td>
               </tr>
-              <tr className="hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors">
-                <td className="px-4 py-3 text-sm font-mono font-bold text-gray-900 dark:text-white whitespace-nowrap">
+              <tr className="hover:bg-[var(--bg)] transition-colors">
+                <td className="px-4 py-3 text-sm font-mono font-bold text-[var(--ink)] whitespace-nowrap">
                   swr-zod
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-900 dark:text-white">
+                <td className="px-4 py-3 text-sm text-[var(--ink)]">
                   <span className="font-medium">Vercel SWR</span>
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
-                  <span className="bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 px-2 py-0.5 rounded text-xs font-mono font-semibold">
+                <td className="px-4 py-3 text-sm text-[var(--ink-secondary)]">
+                  <span className="bg-[var(--recessed)] text-[var(--ink)] px-2 py-0.5 rounded-[2px] text-xs font-mono font-semibold">
                     Zod
                   </span>
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
+                <td className="px-4 py-3 text-sm text-[var(--ink-secondary)]">
                   SWR hooks with mutation support (<code className="text-xs">useSWRMutation</code>), Zod schemas, preserved custom code
                 </td>
-                <td className="px-4 py-3 text-xs font-mono text-gray-600 dark:text-gray-400 whitespace-nowrap">
+                <td className="px-4 py-3 text-xs font-mono text-[var(--ink-muted)] whitespace-nowrap">
                   npm i swr axios zod
                 </td>
               </tr>
-              <tr className="hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors">
-                <td className="px-4 py-3 text-sm font-mono font-bold text-gray-900 dark:text-white whitespace-nowrap">
+              <tr className="hover:bg-[var(--bg)] transition-colors">
+                <td className="px-4 py-3 text-sm font-mono font-bold text-[var(--ink)] whitespace-nowrap">
                   swr-yup
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-900 dark:text-white">
+                <td className="px-4 py-3 text-sm text-[var(--ink)]">
                   <span className="font-medium">Vercel SWR</span>
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
-                  <span className="bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 px-2 py-0.5 rounded text-xs font-mono font-semibold">
+                <td className="px-4 py-3 text-sm text-[var(--ink-secondary)]">
+                  <span className="bg-[var(--recessed)] text-[var(--ink)] px-2 py-0.5 rounded-[2px] text-xs font-mono font-semibold">
                     Yup
                   </span>
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
+                <td className="px-4 py-3 text-sm text-[var(--ink-secondary)]">
                   SWR hooks with mutation support, Yup schemas, preserved custom code
                 </td>
-                <td className="px-4 py-3 text-xs font-mono text-gray-600 dark:text-gray-400 whitespace-nowrap">
+                <td className="px-4 py-3 text-xs font-mono text-[var(--ink-muted)] whitespace-nowrap">
                   npm i swr axios yup
                 </td>
               </tr>
-              <tr className="hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors">
-                <td className="px-4 py-3 text-sm font-mono font-bold text-gray-900 dark:text-white whitespace-nowrap">
+              <tr className="hover:bg-[var(--bg)] transition-colors">
+                <td className="px-4 py-3 text-sm font-mono font-bold text-[var(--ink)] whitespace-nowrap">
                   axios-zod
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-900 dark:text-white">
+                <td className="px-4 py-3 text-sm text-[var(--ink)]">
                   <span className="font-medium">Axios Client</span>
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
-                  <span className="bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 px-2 py-0.5 rounded text-xs font-mono font-semibold">
+                <td className="px-4 py-3 text-sm text-[var(--ink-secondary)]">
+                  <span className="bg-[var(--recessed)] text-[var(--ink)] px-2 py-0.5 rounded-[2px] text-xs font-mono font-semibold">
                     Zod
                   </span>
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
+                <td className="px-4 py-3 text-sm text-[var(--ink-secondary)]">
                   Standalone typed Axios client instance, Zod schemas, preserved custom code
                 </td>
-                <td className="px-4 py-3 text-xs font-mono text-gray-600 dark:text-gray-400 whitespace-nowrap">
+                <td className="px-4 py-3 text-xs font-mono text-[var(--ink-muted)] whitespace-nowrap">
                   npm i axios zod
                 </td>
               </tr>
-              <tr className="hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors">
-                <td className="px-4 py-3 text-sm font-mono font-bold text-gray-900 dark:text-white whitespace-nowrap">
+              <tr className="hover:bg-[var(--bg)] transition-colors">
+                <td className="px-4 py-3 text-sm font-mono font-bold text-[var(--ink)] whitespace-nowrap">
                   axios-joi
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-900 dark:text-white">
+                <td className="px-4 py-3 text-sm text-[var(--ink)]">
                   <span className="font-medium">Axios Client</span>
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
-                  <span className="bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-400 px-2 py-0.5 rounded text-xs font-mono font-semibold">
+                <td className="px-4 py-3 text-sm text-[var(--ink-secondary)]">
+                  <span className="bg-[var(--recessed)] border border-[var(--border)] text-[var(--ink)] px-2 py-0.5 rounded-[2px] text-xs font-mono font-semibold">
                     Joi
                   </span>
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
+                <td className="px-4 py-3 text-sm text-[var(--ink-secondary)]">
                   Standalone typed Axios client, Joi validation schemas (great for Node.js backends)
                 </td>
-                <td className="px-4 py-3 text-xs font-mono text-gray-600 dark:text-gray-400 whitespace-nowrap">
+                <td className="px-4 py-3 text-xs font-mono text-[var(--ink-muted)] whitespace-nowrap">
                   npm i axios joi
                 </td>
               </tr>
-              <tr className="hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors">
-                <td className="px-4 py-3 text-sm font-mono font-bold text-gray-900 dark:text-white whitespace-nowrap">
+              <tr className="hover:bg-[var(--bg)] transition-colors">
+                <td className="px-4 py-3 text-sm font-mono font-bold text-[var(--ink)] whitespace-nowrap">
                   fetch-zod
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-900 dark:text-white">
+                <td className="px-4 py-3 text-sm text-[var(--ink)]">
                   <span className="font-medium">Native Fetch API</span>
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
-                  <span className="bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 px-2 py-0.5 rounded text-xs font-mono font-semibold">
+                <td className="px-4 py-3 text-sm text-[var(--ink-secondary)]">
+                  <span className="bg-[var(--recessed)] text-[var(--ink)] px-2 py-0.5 rounded-[2px] text-xs font-mono font-semibold">
                     Zod
                   </span>
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
+                <td className="px-4 py-3 text-sm text-[var(--ink-secondary)]">
                   Zero-dependency native fetch client, Zod runtime validation
                 </td>
-                <td className="px-4 py-3 text-xs font-mono text-gray-600 dark:text-gray-400 whitespace-nowrap">
+                <td className="px-4 py-3 text-xs font-mono text-[var(--ink-muted)] whitespace-nowrap">
                   npm i zod
                 </td>
               </tr>
-              <tr className="hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors">
-                <td className="px-4 py-3 text-sm font-mono font-bold text-gray-900 dark:text-white whitespace-nowrap">
+              <tr className="hover:bg-[var(--bg)] transition-colors">
+                <td className="px-4 py-3 text-sm font-mono font-bold text-[var(--ink)] whitespace-nowrap">
                   rtk-query-zod
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-900 dark:text-white">
+                <td className="px-4 py-3 text-sm text-[var(--ink)]">
                   <span className="font-medium">Redux Toolkit Query</span>
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
-                  <span className="bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 px-2 py-0.5 rounded text-xs font-mono font-semibold">
+                <td className="px-4 py-3 text-sm text-[var(--ink-secondary)]">
+                  <span className="bg-[var(--recessed)] text-[var(--ink)] px-2 py-0.5 rounded-[2px] text-xs font-mono font-semibold">
                     Zod
                   </span>
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
+                <td className="px-4 py-3 text-sm text-[var(--ink-secondary)]">
                   RTK Query API slice definitions with <code className="text-xs">fetchBaseQuery</code>, Zod schemas
                 </td>
-                <td className="px-4 py-3 text-xs font-mono text-gray-600 dark:text-gray-400 whitespace-nowrap">
+                <td className="px-4 py-3 text-xs font-mono text-[var(--ink-muted)] whitespace-nowrap">
                   npm i @reduxjs/toolkit react-redux zod
                 </td>
               </tr>
-              <tr className="hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors">
-                <td className="px-4 py-3 text-sm font-mono font-bold text-gray-900 dark:text-white whitespace-nowrap">
+              <tr className="hover:bg-[var(--bg)] transition-colors">
+                <td className="px-4 py-3 text-sm font-mono font-bold text-[var(--ink)] whitespace-nowrap">
                   next-fetch
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-900 dark:text-white">
+                <td className="px-4 py-3 text-sm text-[var(--ink)]">
                   <span className="font-medium">Next.js (App / Pages router)</span>
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
-                  <span className="bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-400 px-2 py-0.5 rounded text-xs font-mono font-semibold">
+                <td className="px-4 py-3 text-sm text-[var(--ink-secondary)]">
+                  <span className="bg-[var(--recessed)] text-[var(--ink-secondary)] text-[var(--ink-muted)] px-2 py-0.5 rounded-[2px] text-xs font-mono font-semibold">
                     Disabled
                   </span>
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
+                <td className="px-4 py-3 text-sm text-[var(--ink-secondary)]">
                   Server Components-friendly fetch calls with caching headers, validation disabled for zero bundle bloat
                 </td>
-                <td className="px-4 py-3 text-xs font-mono text-gray-500 dark:text-gray-400 italic whitespace-nowrap">
+                <td className="px-4 py-3 text-xs font-mono text-[var(--ink-muted)] italic whitespace-nowrap">
                   Built-in
                 </td>
               </tr>
-              <tr className="hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors">
-                <td className="px-4 py-3 text-sm font-mono font-bold text-gray-900 dark:text-white whitespace-nowrap">
+              <tr className="hover:bg-[var(--bg)] transition-colors">
+                <td className="px-4 py-3 text-sm font-mono font-bold text-[var(--ink)] whitespace-nowrap">
                   python-basic
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-900 dark:text-white">
+                <td className="px-4 py-3 text-sm text-[var(--ink)]">
                   <span className="font-medium">Python</span>
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
-                  <span className="bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-400 px-2 py-0.5 rounded text-xs font-mono font-semibold">
+                <td className="px-4 py-3 text-sm text-[var(--ink-secondary)]">
+                  <span className="bg-[var(--recessed)] text-[var(--ink-secondary)] text-[var(--ink-muted)] px-2 py-0.5 rounded-[2px] text-xs font-mono font-semibold">
                     N/A
                   </span>
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
+                <td className="px-4 py-3 text-sm text-[var(--ink-secondary)]">
                   Generates Python dataclasses / <code className="text-xs">TypedDict</code> types, no TypeScript runtime validation
                 </td>
-                <td className="px-4 py-3 text-xs font-mono text-gray-600 dark:text-gray-400 whitespace-nowrap">
+                <td className="px-4 py-3 text-xs font-mono text-[var(--ink-muted)] whitespace-nowrap">
                   pip install requests
                 </td>
               </tr>
@@ -373,15 +381,15 @@ const pet: IPet = {
           </table>
         </div>
 
-        <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3">
+        <h3 className="text-xl font-semibold text-[var(--ink)] mb-3">
           How to Use Presets
         </h3>
         
-        <p className="text-gray-600 dark:text-gray-300 mb-4">
-          <strong>1. Via Setup Wizard:</strong> Run <code className="text-red-600 dark:text-red-400">npx openapi-sync init</code> and select your preset. Questions matching the preset will be automatically configured for you.
+        <p className="text-[var(--ink-secondary)] mb-4">
+          <strong>1. Via Setup Wizard:</strong> Run <code className="text-[var(--accent)]">npx openapi-sync init</code> and select your preset. Questions matching the preset will be automatically configured for you.
         </p>
         
-        <p className="text-gray-600 dark:text-gray-300 mb-4">
+        <p className="text-[var(--ink-secondary)] mb-4">
           <strong>2. In JSON Configuration (<code className="text-xs">openapi.sync.json</code>):</strong>
         </p>
         <CodeBlock
@@ -395,7 +403,7 @@ const pet: IPet = {
           language="json"
         />
 
-        <p className="text-gray-600 dark:text-gray-300 mb-4 mt-6">
+        <p className="text-[var(--ink-secondary)] mb-4 mt-6">
           <strong>3. In TypeScript (<code className="text-xs">openapi.sync.ts</code>) with <code className="text-xs">defineConfig</code>:</strong>
         </p>
         <CodeBlock
@@ -415,12 +423,14 @@ export default defineConfig({
 
       {/* Basic Configuration */}
       <section id="basic-config" className="mb-16">
-        <h2 className="text-3xl font-bold text-gray-900 dark:text-white mb-4">
+        <h2 className="text-3xl font-bold text-[var(--ink)] mb-4">
           Basic Configuration
         </h2>
 
         <VideoTutorial
-          videoId={getVideoTutorial("basicConfig")?.videoId || comingSoonId}
+          src={getVideoTutorial("basicConfig")?.src}
+          poster={getVideoTutorial("basicConfig")?.poster}
+          videoId={getVideoTutorial("basicConfig")?.videoId}
           title={
             getVideoTutorial("basicConfig")?.title || "Basic Configuration"
           }
@@ -428,10 +438,10 @@ export default defineConfig({
           duration={getVideoTutorial("basicConfig")?.duration}
         />
 
-        <p className="text-gray-600 dark:text-gray-300 mb-4">
+        <p className="text-[var(--ink-secondary)] mb-4">
           OpenAPI Sync supports multiple configuration formats:
         </p>
-        <ul className="list-disc pl-6 mb-4 text-gray-600 dark:text-gray-300">
+        <ul className="list-disc pl-6 mb-4 text-[var(--ink-secondary)]">
           <li>
             <code>openapi.sync.json</code> - JSON format
           </li>
@@ -443,95 +453,95 @@ export default defineConfig({
           </li>
         </ul>
 
-        <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3 mt-6">
+        <h3 className="text-xl font-semibold text-[var(--ink)] mb-3 mt-6">
           Configuration Options
         </h3>
         <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700 border border-gray-200 dark:border-gray-700 rounded-lg">
-            <thead className="bg-gray-50 dark:bg-gray-800">
+          <table className="min-w-full divide-y divide-[var(--border)] border border-[var(--border)] rounded-[2px]">
+            <thead className="bg-[var(--recessed)]">
               <tr>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">
+                <th className="px-4 py-3 text-left text-xs font-medium text-[var(--ink-muted)] uppercase">
                   Property
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">
+                <th className="px-4 py-3 text-left text-xs font-medium text-[var(--ink-muted)] uppercase">
                   Type
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">
+                <th className="px-4 py-3 text-left text-xs font-medium text-[var(--ink-muted)] uppercase">
                   Description
                 </th>
               </tr>
             </thead>
-            <tbody className="bg-white dark:bg-gray-900 divide-y divide-gray-200 dark:divide-gray-700">
-              <tr className="hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors">
-                <td className="px-4 py-3 text-sm font-mono text-gray-900 dark:text-white">
+            <tbody className="bg-[var(--surface)] divide-y divide-[var(--border)]">
+              <tr className="hover:bg-[var(--bg)] transition-colors">
+                <td className="px-4 py-3 text-sm font-mono text-[var(--ink)]">
                   preset
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
+                <td className="px-4 py-3 text-sm text-[var(--ink-secondary)]">
                   string
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
-                  Pre-configured framework preset (e.g. &quot;react-query-zod&quot;, &quot;swr-zod&quot;). See <a href="#presets" className="text-red-600 dark:text-red-400 hover:underline">Presets</a>.
+                <td className="px-4 py-3 text-sm text-[var(--ink-secondary)]">
+                  Pre-configured framework preset (e.g. &quot;react-query-zod&quot;, &quot;swr-zod&quot;). See <a href="#presets" className="text-[var(--accent)] hover:underline">Presets</a>.
                 </td>
               </tr>
-              <tr className="hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors">
-                <td className="px-4 py-3 text-sm font-mono text-gray-900 dark:text-white">
+              <tr className="hover:bg-[var(--bg)] transition-colors">
+                <td className="px-4 py-3 text-sm font-mono text-[var(--ink)]">
                   refetchInterval
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
+                <td className="px-4 py-3 text-sm text-[var(--ink-secondary)]">
                   number
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
+                <td className="px-4 py-3 text-sm text-[var(--ink-secondary)]">
                   Milliseconds between API refetches (dev only)
                 </td>
               </tr>
-              <tr className="hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors">
-                <td className="px-4 py-3 text-sm font-mono text-gray-900 dark:text-white">
+              <tr className="hover:bg-[var(--bg)] transition-colors">
+                <td className="px-4 py-3 text-sm font-mono text-[var(--ink)]">
                   folder
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
+                <td className="px-4 py-3 text-sm text-[var(--ink-secondary)]">
                   string
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
+                <td className="px-4 py-3 text-sm text-[var(--ink-secondary)]">
                   Output directory for generated files
                 </td>
               </tr>
-              <tr className="hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors">
-                <td className="px-4 py-3 text-sm font-mono text-gray-900 dark:text-white">
+              <tr className="hover:bg-[var(--bg)] transition-colors">
+                <td className="px-4 py-3 text-sm font-mono text-[var(--ink)]">
                   api
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
+                <td className="px-4 py-3 text-sm text-[var(--ink-secondary)]">
                   Record&lt;string, string&gt;
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
+                <td className="px-4 py-3 text-sm text-[var(--ink-secondary)]">
                   Map of API names to OpenAPI spec URLs
                 </td>
               </tr>
-              <tr className="hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors">
-                <td className="px-4 py-3 text-sm font-mono text-gray-900 dark:text-white">
+              <tr className="hover:bg-[var(--bg)] transition-colors">
+                <td className="px-4 py-3 text-sm font-mono text-[var(--ink)]">
                   server
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
+                <td className="px-4 py-3 text-sm text-[var(--ink-secondary)]">
                   number | string
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
+                <td className="px-4 py-3 text-sm text-[var(--ink-secondary)]">
                   Server index or custom server URL
                 </td>
               </tr>
             </tbody>
           </table>
         </div>
-        <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3 mt-8">
+        <h3 className="text-xl font-semibold text-[var(--ink)] mb-3 mt-8">
           Protected Specs &amp; Authentication
         </h3>
-        <p className="text-gray-600 dark:text-gray-300 mb-4">
+        <p className="text-[var(--ink-secondary)] mb-4">
           OpenAPI Sync can fetch specs protected behind Bearer tokens, Basic auth, API keys, or custom headers.
         </p>
 
-        <div className="bg-amber-50 dark:bg-amber-900/20 border-l-4 border-amber-500 p-4 rounded mb-6">
-          <p className="text-sm text-amber-800 dark:text-amber-200 font-semibold mb-1">
-            ⚠️ Important for Developers &amp; AI Agents
+        <div className="bg-[var(--recessed)] border-l-2 border-[var(--border-strong)] p-4 rounded-[2px] mb-6">
+          <p className="text-sm text-[var(--ink)] font-semibold mb-1">
+            Important for Developers &amp; AI Agents
           </p>
-          <p className="text-sm text-amber-700 dark:text-amber-300 mb-0">
+          <p className="text-sm text-[var(--ink-secondary)] mb-0">
             Referencing environment variables for credentials <strong>requires using a TypeScript (<code className="text-xs">openapi.sync.ts</code>) or JavaScript (<code className="text-xs">openapi.sync.js</code>) configuration file</strong>. Static JSON (<code className="text-xs">openapi.sync.json</code>) does not evaluate JavaScript runtime expressions like <code className="text-xs">process.env</code> and will cause JSON syntax errors.
           </p>
         </div>
@@ -601,12 +611,14 @@ export default defineConfig({
 
       {/* Folder Splitting */}
       <section id="folder-splitting" className="mb-16">
-        <h2 className="text-3xl font-bold text-gray-900 dark:text-white mb-4">
+        <h2 className="text-3xl font-bold text-[var(--ink)] mb-4">
           Folder Splitting
         </h2>
 
         <VideoTutorial
-          videoId={getVideoTutorial("folderSplitting")?.videoId || comingSoonId}
+          src={getVideoTutorial("folderSplitting")?.src}
+          poster={getVideoTutorial("folderSplitting")?.poster}
+          videoId={getVideoTutorial("folderSplitting")?.videoId}
           title={
             getVideoTutorial("folderSplitting")?.title ||
             "Folder Splitting & Organization"
@@ -615,12 +627,12 @@ export default defineConfig({
           duration={getVideoTutorial("folderSplitting")?.duration}
         />
 
-        <p className="text-gray-600 dark:text-gray-300 mb-4">
+        <p className="text-[var(--ink-secondary)] mb-4">
           Organize your generated code into folders based on tags or custom
           logic.
         </p>
 
-        <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3">
+        <h3 className="text-xl font-semibold text-[var(--ink)] mb-3">
           Split by Tags
         </h3>
         <CodeBlock
@@ -630,7 +642,7 @@ export default defineConfig({
           language="typescript"
         />
 
-        <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3 mt-6">
+        <h3 className="text-xl font-semibold text-[var(--ink)] mb-3 mt-6">
           Custom Folder Logic
         </h3>
         <CodeBlock
@@ -653,7 +665,7 @@ export default defineConfig({
           language="typescript"
         />
 
-        <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3 mt-6">
+        <h3 className="text-xl font-semibold text-[var(--ink)] mb-3 mt-6">
           Generated Structure
         </h3>
         <CodeBlock
@@ -675,14 +687,14 @@ export default defineConfig({
 
       {/* Validation Schemas */}
       <section id="validation-schemas" className="mb-16">
-        <h2 className="text-3xl font-bold text-gray-900 dark:text-white mb-4">
+        <h2 className="text-3xl font-bold text-[var(--ink)] mb-4">
           Validation Schemas
         </h2>
 
         <VideoTutorial
-          videoId={
-            getVideoTutorial("validationSchemas")?.videoId || comingSoonId
-          }
+          src={getVideoTutorial("validationSchemas")?.src}
+          poster={getVideoTutorial("validationSchemas")?.poster}
+          videoId={getVideoTutorial("validationSchemas")?.videoId}
           title={
             getVideoTutorial("validationSchemas")?.title ||
             "Runtime Validation with Zod, Yup & Joi"
@@ -691,12 +703,12 @@ export default defineConfig({
           duration={getVideoTutorial("validationSchemas")?.duration}
         />
 
-        <p className="text-gray-600 dark:text-gray-300 mb-4">
+        <p className="text-[var(--ink-secondary)] mb-4">
           Generate runtime validation schemas using Zod, Yup, or Joi from your
           OpenAPI specification.
         </p>
 
-        <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3">
+        <h3 className="text-xl font-semibold text-[var(--ink)] mb-3">
           Configuration
         </h3>
         <CodeBlock
@@ -715,7 +727,7 @@ export default defineConfig({
           language="typescript"
         />
 
-        <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3 mt-6">
+        <h3 className="text-xl font-semibold text-[var(--ink)] mb-3 mt-6">
           Installation
         </h3>
         <CodeBlock
@@ -730,7 +742,7 @@ npm install joi`}
           language="bash"
         />
 
-        <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3 mt-6">
+        <h3 className="text-xl font-semibold text-[var(--ink)] mb-3 mt-6">
           Usage Example
         </h3>
         <CodeBlock
@@ -749,7 +761,7 @@ try {
           language="typescript"
         />
 
-        <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3 mt-6">
+        <h3 className="text-xl font-semibold text-[var(--ink)] mb-3 mt-6">
           Express Middleware
         </h3>
         <CodeBlock
@@ -781,12 +793,14 @@ router.post("/pet", validate(IAddPetDTOSchema), handler);`}
 
       {/* Custom Code Preservation */}
       <section id="custom-code" className="mb-16">
-        <h2 className="text-3xl font-bold text-gray-900 dark:text-white mb-4">
+        <h2 className="text-3xl font-bold text-[var(--ink)] mb-4">
           Custom Code Preservation
         </h2>
 
         <VideoTutorial
-          videoId={getVideoTutorial("customCode")?.videoId || comingSoonId}
+          src={getVideoTutorial("customCode")?.src}
+          poster={getVideoTutorial("customCode")?.poster}
+          videoId={getVideoTutorial("customCode")?.videoId}
           title={
             getVideoTutorial("customCode")?.title || "Custom Code Preservation"
           }
@@ -794,11 +808,11 @@ router.post("/pet", validate(IAddPetDTOSchema), handler);`}
           duration={getVideoTutorial("customCode")?.duration}
         />
 
-        <p className="text-gray-600 dark:text-gray-300 mb-4">
+        <p className="text-[var(--ink-secondary)] mb-4">
           Add your own custom code that will survive when files are regenerated.
         </p>
 
-        <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3">
+        <h3 className="text-xl font-semibold text-[var(--ink)] mb-3">
           Configuration
         </h3>
         <CodeBlock
@@ -811,7 +825,7 @@ router.post("/pet", validate(IAddPetDTOSchema), handler);`}
           language="typescript"
         />
 
-        <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3 mt-6">
+        <h3 className="text-xl font-semibold text-[var(--ink)] mb-3 mt-6">
           Usage
         </h3>
         <CodeBlock
@@ -835,14 +849,14 @@ export const updatePet = (petId: string) => \`/pet/\${petId}\`;`}
 
       {/* Endpoint Filtering */}
       <section id="endpoint-filtering" className="mb-16">
-        <h2 className="text-3xl font-bold text-gray-900 dark:text-white mb-4">
+        <h2 className="text-3xl font-bold text-[var(--ink)] mb-4">
           Endpoint Filtering
         </h2>
 
         <VideoTutorial
-          videoId={
-            getVideoTutorial("endpointFiltering")?.videoId || comingSoonId
-          }
+          src={getVideoTutorial("endpointFiltering")?.src}
+          poster={getVideoTutorial("endpointFiltering")?.poster}
+          videoId={getVideoTutorial("endpointFiltering")?.videoId}
           title={
             getVideoTutorial("endpointFiltering")?.title ||
             "Endpoint Filtering & Selection"
@@ -851,11 +865,11 @@ export const updatePet = (petId: string) => \`/pet/\${petId}\`;`}
           duration={getVideoTutorial("endpointFiltering")?.duration}
         />
 
-        <p className="text-gray-600 dark:text-gray-300 mb-4">
+        <p className="text-[var(--ink-secondary)] mb-4">
           Control which endpoints are included in code generation.
         </p>
 
-        <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3">
+        <h3 className="text-xl font-semibold text-[var(--ink)] mb-3">
           Exclude Endpoints
         </h3>
         <CodeBlock
@@ -875,7 +889,7 @@ export const updatePet = (petId: string) => \`/pet/\${petId}\`;`}
           language="typescript"
         />
 
-        <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3 mt-6">
+        <h3 className="text-xl font-semibold text-[var(--ink)] mb-3 mt-6">
           Include Only Specific Endpoints
         </h3>
         <CodeBlock
@@ -894,11 +908,11 @@ export const updatePet = (petId: string) => \`/pet/\${petId}\`;`}
           language="typescript"
         />
 
-        <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3 mt-6">
+        <h3 className="text-xl font-semibold text-[var(--ink)] mb-3 mt-6">
           Shared Path Optimization
         </h3>
-        <p className="text-gray-600 dark:text-gray-300 mb-4">
-          Enable <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">sharedPaths: true</code> (or CLI flag <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">--shared-paths</code>) to de-duplicate URL paths in <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">endpoints.ts</code>. Common URL path templates and base URLs are extracted once into internal helper functions, while each endpoint remains exported by its original <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">operationId</code> for 100% backward compatibility with full JSDocs:
+        <p className="text-[var(--ink-secondary)] mb-4">
+          Enable <code className="text-xs bg-[var(--recessed)] px-1 py-0.5 rounded-[2px] font-mono">sharedPaths: true</code> (or CLI flag <code className="text-xs bg-[var(--recessed)] px-1 py-0.5 rounded-[2px] font-mono">--shared-paths</code>) to de-duplicate URL paths in <code className="text-xs bg-[var(--recessed)] px-1 py-0.5 rounded-[2px] font-mono">endpoints.ts</code>. Common URL path templates and base URLs are extracted once into internal helper functions, while each endpoint remains exported by its original <code className="text-xs bg-[var(--recessed)] px-1 py-0.5 rounded-[2px] font-mono">operationId</code> for 100% backward compatibility with full JSDocs:
         </p>
         <CodeBlock
           code={`endpoints: {
@@ -907,11 +921,11 @@ export const updatePet = (petId: string) => \`/pet/\${petId}\`;`}
           language="typescript"
         />
 
-        <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3 mt-6">
+        <h3 className="text-xl font-semibold text-[var(--ink)] mb-3 mt-6">
           Endpoint Value Format (String vs. Object)
         </h3>
-        <p className="text-gray-600 dark:text-gray-300 mb-4">
-          By default (<code className="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">value.type: &quot;string&quot;</code>), each export in <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">endpoints.ts</code> is a URL string or path-builder function. Set <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">endpoints.value.type: &quot;object&quot;</code> to export structured endpoint metadata objects (<code className="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">{`{ method, operationId, url, tags }`}</code>). All six client generators (<code className="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">fetch</code>, <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">next-fetch</code>, <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">axios</code>, <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">react-query</code>, <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">swr</code>, and <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">rtk-query</code>) automatically resolve <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">.url</code> and <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">.url(...)</code> in both flat and folder-split layouts:
+        <p className="text-[var(--ink-secondary)] mb-4">
+          By default (<code className="text-xs bg-[var(--recessed)] px-1 py-0.5 rounded-[2px] font-mono">value.type: &quot;string&quot;</code>), each export in <code className="text-xs bg-[var(--recessed)] px-1 py-0.5 rounded-[2px] font-mono">endpoints.ts</code> is a URL string or path-builder function. Set <code className="text-xs bg-[var(--recessed)] px-1 py-0.5 rounded-[2px] font-mono">endpoints.value.type: &quot;object&quot;</code> to export structured endpoint metadata objects (<code className="text-xs bg-[var(--recessed)] px-1 py-0.5 rounded-[2px] font-mono">{`{ method, operationId, url, tags }`}</code>). All six client generators (<code className="text-xs bg-[var(--recessed)] px-1 py-0.5 rounded-[2px] font-mono">fetch</code>, <code className="text-xs bg-[var(--recessed)] px-1 py-0.5 rounded-[2px] font-mono">next-fetch</code>, <code className="text-xs bg-[var(--recessed)] px-1 py-0.5 rounded-[2px] font-mono">axios</code>, <code className="text-xs bg-[var(--recessed)] px-1 py-0.5 rounded-[2px] font-mono">react-query</code>, <code className="text-xs bg-[var(--recessed)] px-1 py-0.5 rounded-[2px] font-mono">swr</code>, and <code className="text-xs bg-[var(--recessed)] px-1 py-0.5 rounded-[2px] font-mono">rtk-query</code>) automatically resolve <code className="text-xs bg-[var(--recessed)] px-1 py-0.5 rounded-[2px] font-mono">.url</code> and <code className="text-xs bg-[var(--recessed)] px-1 py-0.5 rounded-[2px] font-mono">.url(...)</code> in both flat and folder-split layouts:
         </p>
         <CodeBlock
           code={`endpoints: {
@@ -926,17 +940,17 @@ export const updatePet = (petId: string) => \`/pet/\${petId}\`;`}
 
       {/* Python Codegen */}
       <section id="python-generation" className="mb-16">
-        <h2 className="text-3xl font-bold text-gray-900 dark:text-white mb-4">
-          Python Code Generation 🐍
+        <h2 className="text-3xl font-bold text-[var(--ink)] mb-4">
+          Python Code Generation
         </h2>
-        <p className="text-gray-600 dark:text-gray-300 mb-6">
+        <p className="text-[var(--ink-secondary)] mb-6">
           In addition to TypeScript, OpenAPI Sync supports generating type-safe Python data structures and endpoint definitions directly from your OpenAPI specifications using native <code>@dataclass</code> models.
         </p>
 
-        <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3">
+        <h3 className="text-xl font-semibold text-[var(--ink)] mb-3">
           Configuration
         </h3>
-        <p className="text-gray-600 dark:text-gray-300 mb-4">
+        <p className="text-[var(--ink-secondary)] mb-4">
           Set <code>language: &quot;python&quot;</code> in your API configuration block:
         </p>
         <CodeBlock
@@ -957,10 +971,10 @@ export default {
           language="typescript"
         />
 
-        <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3 mt-6">
+        <h3 className="text-xl font-semibold text-[var(--ink)] mb-3 mt-6">
           Generated Python Models (<code>types.py</code>)
         </h3>
-        <p className="text-gray-600 dark:text-gray-300 mb-4">
+        <p className="text-[var(--ink-secondary)] mb-4">
           Generated types use standard Python typing (<code>Optional</code>, <code>List</code>, <code>Union</code>, <code>Dict</code>) and <code>@dataclass</code> decorators, with automatic keyword and character sanitization:
         </p>
         <CodeBlock
@@ -988,10 +1002,10 @@ class GetPetByIdQuery:
           language="python"
         />
 
-        <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3 mt-6">
+        <h3 className="text-xl font-semibold text-[var(--ink)] mb-3 mt-6">
           Generated Python Endpoints (<code>endpoints.py</code>)
         </h3>
-        <p className="text-gray-600 dark:text-gray-300 mb-4">
+        <p className="text-[var(--ink-secondary)] mb-4">
           Python endpoints include typed URL builder methods, method constants, and docstrings with cURL examples:
         </p>
         <CodeBlock
@@ -1015,20 +1029,20 @@ class Endpoints:
 
       {/* API Client Generation */}
       <section id="client-generation" className="mb-16">
-        <h2 className="text-3xl font-bold text-gray-900 dark:text-white mb-4">
+        <h2 className="text-3xl font-bold text-[var(--ink)] mb-4">
           API Client Generation
         </h2>
-        <p className="text-gray-600 dark:text-gray-300 mb-6">
+        <p className="text-[var(--ink-secondary)] mb-6">
           Automatically generate fully-typed API clients and hooks for popular
           libraries directly from your OpenAPI specifications.
         </p>
 
-        <div className="bg-blue-50 dark:bg-blue-900/20 border-l-4 border-blue-600 dark:border-blue-500 p-4 rounded mb-6">
-          <p className="text-sm text-gray-700 dark:text-gray-300 mb-0">
+        <div className="bg-[var(--recessed)] border-l-2 border-[var(--border-strong)] p-4 rounded-[2px] mb-6">
+          <p className="text-sm text-[var(--ink-secondary)] mb-0">
             Generate clients for Fetch, Next.js Fetch, Axios, React Query, SWR,
             and RTK Query with full TypeScript support—works seamlessly with both
             default string endpoints and{" "}
-            <code className="text-xs bg-blue-100 dark:bg-blue-900/40 px-1 py-0.5 rounded font-mono">
+            <code className="text-xs bg-[var(--recessed)] px-1 py-0.5 rounded-[2px] font-mono">
               endpoints.value.type: &quot;object&quot;
             </code>
             !
@@ -1036,10 +1050,9 @@ class Endpoints:
         </div>
 
         <VideoTutorial
-          videoId={
-            getVideoTutorial("clientGenerationOverview")?.videoId ||
-            comingSoonId
-          }
+          src={getVideoTutorial("clientGenerationOverview")?.src}
+          poster={getVideoTutorial("clientGenerationOverview")?.poster}
+          videoId={getVideoTutorial("clientGenerationOverview")?.videoId}
           title={
             getVideoTutorial("clientGenerationOverview")?.title ||
             "API Client Generation Overview"
@@ -1050,10 +1063,10 @@ class Endpoints:
           duration={getVideoTutorial("clientGenerationOverview")?.duration}
         />
 
-        <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3">
+        <h3 className="text-xl font-semibold text-[var(--ink)] mb-3">
           Supported Client Types
         </h3>
-        <ul className="list-disc pl-6 mb-6 text-gray-600 dark:text-gray-300">
+        <ul className="list-disc pl-6 mb-6 text-[var(--ink-secondary)]">
           <li>
             <strong>fetch</strong> - Native browser Fetch API with TypeScript
             types
@@ -1078,7 +1091,7 @@ class Endpoints:
           </li>
         </ul>
 
-        <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3">
+        <h3 className="text-xl font-semibold text-[var(--ink)] mb-3">
           Basic Usage
         </h3>
         <CodeBlock
@@ -1102,10 +1115,10 @@ npx openapi-sync generate-client --type rtk-query`}
           language="bash"
         />
 
-        <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3 mt-6">
+        <h3 className="text-xl font-semibold text-[var(--ink)] mb-3 mt-6">
           Filter by Tags or Endpoints
         </h3>
-        <p className="text-gray-600 dark:text-gray-300 mb-4">
+        <p className="text-[var(--ink-secondary)] mb-4">
           Generate clients for specific endpoints only:
         </p>
         <CodeBlock
@@ -1126,10 +1139,10 @@ npx openapi-sync generate-client --type fetch --base-url https://api.example.com
           language="bash"
         />
 
-        <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3 mt-6">
+        <h3 id="client-react-query" className="text-xl font-semibold text-[var(--ink)] mb-3 mt-6">
           React Query Example
         </h3>
-        <p className="text-gray-600 dark:text-gray-300 mb-4">
+        <p className="text-[var(--ink-secondary)] mb-4">
           Complete example using React Query hooks:
         </p>
         <CodeBlock
@@ -1195,7 +1208,7 @@ function PetDetails({ petId }: { petId: string }) {
           language="typescript"
         />
 
-        <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3 mt-6">
+        <h3 id="client-fetch" className="text-xl font-semibold text-[var(--ink)] mb-3 mt-6">
           Fetch Client Example
         </h3>
         <CodeBlock
@@ -1235,7 +1248,7 @@ async function addNewPet() {
           language="typescript"
         />
 
-        <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3 mt-6">
+        <h3 id="client-axios" className="text-xl font-semibold text-[var(--ink)] mb-3 mt-6">
           Axios Client Example
         </h3>
         <CodeBlock
@@ -1276,7 +1289,7 @@ async function example() {
           language="typescript"
         />
 
-        <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3 mt-6">
+        <h3 id="client-swr" className="text-xl font-semibold text-[var(--ink)] mb-3 mt-6">
           SWR Hooks Example
         </h3>
         <CodeBlock
@@ -1320,7 +1333,7 @@ function PetProfile({ petId }: { petId: string }) {
           language="typescript"
         />
 
-        <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3 mt-6">
+        <h3 id="client-rtk-query" className="text-xl font-semibold text-[var(--ink)] mb-3 mt-6">
           RTK Query Example
         </h3>
         <CodeBlock
@@ -1379,7 +1392,7 @@ function PetCard({ petId }: { petId: string }) {
           language="typescript"
         />
 
-        <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3 mt-6">
+        <h3 className="text-xl font-semibold text-[var(--ink)] mb-3 mt-6">
           Generated File Structure
         </h3>
         <CodeBlock
@@ -1399,7 +1412,7 @@ function PetCard({ petId }: { petId: string }) {
           language="text"
         />
 
-        <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3 mt-6">
+        <h3 className="text-xl font-semibold text-[var(--ink)] mb-3 mt-6">
           Configuration Options
         </h3>
         <CodeBlock
@@ -1445,10 +1458,10 @@ export default defineConfig({
           language="typescript"
         />
 
-        <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3 mt-6">
+        <h3 className="text-xl font-semibold text-[var(--ink)] mb-3 mt-6">
           Custom Code Preservation
         </h3>
-        <p className="text-gray-600 dark:text-gray-300 mb-4">
+        <p className="text-[var(--ink-secondary)] mb-4">
           Generated clients preserve your custom code during regeneration:
         </p>
         <CodeBlock
@@ -1481,88 +1494,88 @@ export function setupCustomInterceptors() {
           language="typescript"
         />
 
-        <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3 mt-6">
+        <h3 className="text-xl font-semibold text-[var(--ink)] mb-3 mt-6">
           CLI Options Reference
         </h3>
         <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700 border border-gray-200 dark:border-gray-700 rounded-lg">
-            <thead className="bg-gray-50 dark:bg-gray-800">
+          <table className="min-w-full divide-y divide-[var(--border)] border border-[var(--border)] rounded-[2px]">
+            <thead className="bg-[var(--recessed)]">
               <tr>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">
+                <th className="px-4 py-3 text-left text-xs font-medium text-[var(--ink-muted)] uppercase">
                   Option
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">
+                <th className="px-4 py-3 text-left text-xs font-medium text-[var(--ink-muted)] uppercase">
                   Description
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">
+                <th className="px-4 py-3 text-left text-xs font-medium text-[var(--ink-muted)] uppercase">
                   Example
                 </th>
               </tr>
             </thead>
-            <tbody className="bg-white dark:bg-gray-900 divide-y divide-gray-200 dark:divide-gray-700">
-              <tr className="hover:bg-gray-50 dark:hover:bg-gray-800">
-                <td className="px-4 py-3 text-sm font-mono text-gray-900 dark:text-white">
+            <tbody className="bg-[var(--surface)] divide-y divide-[var(--border)]">
+              <tr className="hover:bg-[var(--bg)]">
+                <td className="px-4 py-3 text-sm font-mono text-[var(--ink)]">
                   --type, -t
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
+                <td className="px-4 py-3 text-sm text-[var(--ink-secondary)]">
                   Client type to generate (required)
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
+                <td className="px-4 py-3 text-sm text-[var(--ink-secondary)]">
                   fetch, next-fetch, axios, react-query, swr, rtk-query
                 </td>
               </tr>
-              <tr className="hover:bg-gray-50 dark:hover:bg-gray-800">
-                <td className="px-4 py-3 text-sm font-mono text-gray-900 dark:text-white">
+              <tr className="hover:bg-[var(--bg)]">
+                <td className="px-4 py-3 text-sm font-mono text-[var(--ink)]">
                   --api, -a
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
+                <td className="px-4 py-3 text-sm text-[var(--ink-secondary)]">
                   Specific API from config
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
+                <td className="px-4 py-3 text-sm text-[var(--ink-secondary)]">
                   --api petstore
                 </td>
               </tr>
-              <tr className="hover:bg-gray-50 dark:hover:bg-gray-800">
-                <td className="px-4 py-3 text-sm font-mono text-gray-900 dark:text-white">
+              <tr className="hover:bg-[var(--bg)]">
+                <td className="px-4 py-3 text-sm font-mono text-[var(--ink)]">
                   --tags
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
+                <td className="px-4 py-3 text-sm text-[var(--ink-secondary)]">
                   Filter by endpoint tags
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
+                <td className="px-4 py-3 text-sm text-[var(--ink-secondary)]">
                   --tags pets,users
                 </td>
               </tr>
-              <tr className="hover:bg-gray-50 dark:hover:bg-gray-800">
-                <td className="px-4 py-3 text-sm font-mono text-gray-900 dark:text-white">
+              <tr className="hover:bg-[var(--bg)]">
+                <td className="px-4 py-3 text-sm font-mono text-[var(--ink)]">
                   --endpoints, -e
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
+                <td className="px-4 py-3 text-sm text-[var(--ink-secondary)]">
                   Filter by endpoint names
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
+                <td className="px-4 py-3 text-sm text-[var(--ink-secondary)]">
                   --endpoints getPetById,createPet
                 </td>
               </tr>
-              <tr className="hover:bg-gray-50 dark:hover:bg-gray-800">
-                <td className="px-4 py-3 text-sm font-mono text-gray-900 dark:text-white">
+              <tr className="hover:bg-[var(--bg)]">
+                <td className="px-4 py-3 text-sm font-mono text-[var(--ink)]">
                   --output, -o
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
+                <td className="px-4 py-3 text-sm text-[var(--ink-secondary)]">
                   Output directory
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
+                <td className="px-4 py-3 text-sm text-[var(--ink-secondary)]">
                   --output ./src/clients
                 </td>
               </tr>
-              <tr className="hover:bg-gray-50 dark:hover:bg-gray-800">
-                <td className="px-4 py-3 text-sm font-mono text-gray-900 dark:text-white">
+              <tr className="hover:bg-[var(--bg)]">
+                <td className="px-4 py-3 text-sm font-mono text-[var(--ink)]">
                   --base-url, -b
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
+                <td className="px-4 py-3 text-sm text-[var(--ink-secondary)]">
                   Base URL for requests
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
+                <td className="px-4 py-3 text-sm text-[var(--ink-secondary)]">
                   --base-url https://api.example.com
                 </td>
               </tr>
@@ -1571,24 +1584,24 @@ export function setupCustomInterceptors() {
         </div>
 
         {/* v5.0.0 Client Improvements */}
-        <div className="bg-green-50 dark:bg-green-900/20 border-l-4 border-green-600 dark:border-green-500 p-4 rounded mb-6 mt-8">
-          <p className="text-sm text-gray-700 dark:text-gray-300 mb-0">
+        <div className="bg-[var(--ok-tint)] border-l-2 border-[var(--ok)] p-4 rounded-[2px] mb-6 mt-8">
+          <p className="text-sm text-[var(--ink-secondary)] mb-0">
             <strong>New in v5.0.0:</strong> All client generators now include
             comprehensive inline documentation, better ESLint compliance, and
             improved folder splitting support!
           </p>
         </div>
 
-        <h3 className="text-2xl font-semibold text-gray-900 dark:text-white mb-4 mt-8">
+        <h3 className="text-2xl font-semibold text-[var(--ink)] mb-4 mt-8">
           RTK Query Enhancements (v5.0.0)
         </h3>
 
-        <h4 className="text-xl font-semibold text-gray-900 dark:text-white mb-3">
+        <h4 className="text-xl font-semibold text-[var(--ink)] mb-3">
           Simplified Redux Store Setup
         </h4>
-        <p className="text-gray-600 dark:text-gray-300 mb-4">
+        <p className="text-[var(--ink-secondary)] mb-4">
           When using folder splitting, RTK Query now generates an{" "}
-          <code className="text-sm bg-gray-100 dark:bg-gray-800 px-2 py-1 rounded">
+          <code className="text-sm bg-[var(--recessed)] px-2 py-1 rounded-[2px]">
             apis.ts
           </code>{" "}
           file with a helper object that makes Redux store configuration
@@ -1630,12 +1643,12 @@ export const store = configureStore({
           language="typescript"
         />
 
-        <h4 className="text-xl font-semibold text-gray-900 dark:text-white mb-3 mt-6">
+        <h4 className="text-xl font-semibold text-[var(--ink)] mb-3 mt-6">
           Unique Reducer Paths
         </h4>
-        <p className="text-gray-600 dark:text-gray-300 mb-4">
+        <p className="text-[var(--ink-secondary)] mb-4">
           Each API slice now has a unique{" "}
-          <code className="text-sm bg-gray-100 dark:bg-gray-800 px-2 py-1 rounded">
+          <code className="text-sm bg-[var(--recessed)] px-2 py-1 rounded-[2px]">
             reducerPath
           </code>{" "}
           based on its folder name, preventing conflicts:
@@ -1657,10 +1670,10 @@ const usersApi = createApi({
           language="typescript"
         />
 
-        <h4 className="text-xl font-semibold text-gray-900 dark:text-white mb-3 mt-6">
+        <h4 className="text-xl font-semibold text-[var(--ink)] mb-3 mt-6">
           Default Exports for Better Imports
         </h4>
-        <p className="text-gray-600 dark:text-gray-300 mb-4">
+        <p className="text-[var(--ink-secondary)] mb-4">
           API slices now export as default, making imports cleaner:
         </p>
         <CodeBlock
@@ -1673,14 +1686,14 @@ import { petsApi, useGetPetsQuery } from './apis';`}
           language="typescript"
         />
 
-        <h3 className="text-2xl font-semibold text-gray-900 dark:text-white mb-4 mt-8">
+        <h3 className="text-2xl font-semibold text-[var(--ink)] mb-4 mt-8">
           SWR Improvements (v5.0.0)
         </h3>
 
-        <h4 className="text-xl font-semibold text-gray-900 dark:text-white mb-3">
+        <h4 className="text-xl font-semibold text-[var(--ink)] mb-3">
           Fixed Mutation Type Errors
         </h4>
-        <p className="text-gray-600 dark:text-gray-300 mb-4">
+        <p className="text-[var(--ink-secondary)] mb-4">
           SWR mutation hooks now have correct TypeScript types, fixing the
           double-nesting issue:
         </p>
@@ -1709,10 +1722,10 @@ await trigger({ arg: { data: { name: 'Fluffy' } } });`}
           language="typescript"
         />
 
-        <h4 className="text-xl font-semibold text-gray-900 dark:text-white mb-3 mt-6">
+        <h4 className="text-xl font-semibold text-[var(--ink)] mb-3 mt-6">
           Comprehensive Inline Documentation
         </h4>
-        <p className="text-gray-600 dark:text-gray-300 mb-4">
+        <p className="text-[var(--ink-secondary)] mb-4">
           Every generated SWR hooks file now includes 230+ lines of usage
           examples and patterns:
         </p>
@@ -1754,14 +1767,14 @@ await trigger({ arg: { data: { name: 'Fluffy' } } });`}
           language="typescript"
         />
 
-        <h3 className="text-2xl font-semibold text-gray-900 dark:text-white mb-4 mt-8">
+        <h3 className="text-2xl font-semibold text-[var(--ink)] mb-4 mt-8">
           Fetch Client Fixes (v5.0.0)
         </h3>
 
-        <h4 className="text-xl font-semibold text-gray-900 dark:text-white mb-3">
+        <h4 className="text-xl font-semibold text-[var(--ink)] mb-3">
           Fixed Naming Conflicts
         </h4>
-        <p className="text-gray-600 dark:text-gray-300 mb-4">
+        <p className="text-[var(--ink-secondary)] mb-4">
           Endpoint imports are now automatically aliased to prevent naming
           conflicts:
         </p>
@@ -1786,10 +1799,10 @@ export async function getPetById(params: { url: { id: string } }) {
           language="typescript"
         />
 
-        <h4 className="text-xl font-semibold text-gray-900 dark:text-white mb-3 mt-6">
+        <h4 className="text-xl font-semibold text-[var(--ink)] mb-3 mt-6">
           ESLint-Compliant Default Exports
         </h4>
-        <p className="text-gray-600 dark:text-gray-300 mb-4">
+        <p className="text-[var(--ink-secondary)] mb-4">
           Default exports now use named variables, satisfying ESLint rules:
         </p>
         <CodeBlock
@@ -1807,14 +1820,14 @@ export default apiClient;
           language="typescript"
         />
 
-        <h3 className="text-2xl font-semibold text-gray-900 dark:text-white mb-4 mt-8">
+        <h3 className="text-2xl font-semibold text-[var(--ink)] mb-4 mt-8">
           File Organization Improvements (v5.0.0)
         </h3>
 
-        <h4 className="text-xl font-semibold text-gray-900 dark:text-white mb-3">
+        <h4 className="text-xl font-semibold text-[var(--ink)] mb-3">
           Non-Folder-Split Mode
         </h4>
-        <p className="text-gray-600 dark:text-gray-300 mb-4">
+        <p className="text-[var(--ink-secondary)] mb-4">
           When folder splitting is disabled, files are now generated directly at
           the root level:
         </p>
@@ -1831,10 +1844,10 @@ export default apiClient;
           language="text"
         />
 
-        <h4 className="text-xl font-semibold text-gray-900 dark:text-white mb-3 mt-6">
+        <h4 className="text-xl font-semibold text-[var(--ink)] mb-3 mt-6">
           Folder-Split Mode
         </h4>
-        <p className="text-gray-600 dark:text-gray-300 mb-4">
+        <p className="text-[var(--ink-secondary)] mb-4">
           With folder splitting, each tag gets its own folder with complete
           isolation:
         </p>
@@ -1861,10 +1874,10 @@ export default apiClient;
           language="text"
         />
 
-        <h3 className="text-2xl font-semibold text-gray-900 dark:text-white mb-4 mt-8">
+        <h3 id="client-extensible" className="text-2xl font-semibold text-[var(--ink)] mb-4 mt-8">
           Extensible ApiClient Class (v6.6.0)
         </h3>
-        <p className="text-gray-600 dark:text-gray-300 mb-4">
+        <p className="text-[var(--ink-secondary)] mb-4">
           Generated Axios clients now export the base class <code>ApiClient</code> directly alongside the default singleton instance. Subclass it to add custom authentication, logging, retry mechanics, or middleware while retaining full type safety across all generated API endpoints:
         </p>
         <CodeBlock
@@ -1895,10 +1908,10 @@ export const customClient = new CustomApiClient();`}
           language="typescript"
         />
 
-        <h3 className="text-2xl font-semibold text-gray-900 dark:text-white mb-4 mt-8">
+        <h3 className="text-2xl font-semibold text-[var(--ink)] mb-4 mt-8">
           Method Generics & Customizable Return Types (v6.6.0)
         </h3>
-        <p className="text-gray-600 dark:text-gray-300 mb-4">
+        <p className="text-[var(--ink-secondary)] mb-4">
           All generated client methods now feature generic type parameters (<code>&lt;T = DefaultResponse&gt;</code>), enabling method-level overrides at call sites:
         </p>
         <CodeBlock
@@ -1908,7 +1921,7 @@ const res = await apiClient.findPetsByStatus<
 >({ query: { status: ["available"] } });`}
           language="typescript"
         />
-        <p className="text-gray-600 dark:text-gray-300 mb-4 mt-4">
+        <p className="text-[var(--ink-secondary)] mb-4 mt-4">
           You can also customize return types globally or per-endpoint using the <code>clientGeneration.returnType</code> configuration:
         </p>
         <CodeBlock
@@ -1942,20 +1955,20 @@ export default defineConfig({
 });`}
           language="typescript"
         />
-        <p className="text-gray-600 dark:text-gray-300 mb-4 mt-4">
+        <p className="text-[var(--ink-secondary)] mb-4 mt-4">
           Generated React Query and SWR hooks automatically reflect these return types, ensuring full type alignment across your client methods and UI hooks.
         </p>
 
-        <div className="bg-blue-50 dark:bg-blue-900/20 border-l-4 border-blue-600 dark:border-blue-500 p-4 rounded mt-6">
-          <p className="text-sm text-gray-700 dark:text-gray-300 mb-2">
-            <strong>💡 Migration Tip:</strong> To get all these improvements,
+        <div className="bg-[var(--recessed)] border-l-2 border-[var(--border-strong)] p-4 rounded-[2px] mt-6">
+          <p className="text-sm text-[var(--ink-secondary)] mb-2">
+            <strong>Migration Tip:</strong> To get all these improvements,
             simply regenerate your clients:
           </p>
           <CodeBlock
             code={`npx openapi-sync generate-client --type [your-type]`}
             language="bash"
           />
-          <p className="text-sm text-gray-700 dark:text-gray-300 mt-2 mb-0">
+          <p className="text-sm text-[var(--ink-secondary)] mt-2 mb-0">
             All improvements are backwards compatible - your existing code will
             continue to work!
           </p>
@@ -1964,12 +1977,14 @@ export default defineConfig({
 
       {/* CLI Usage */}
       <section id="cli-usage" className="mb-16">
-        <h2 className="text-3xl font-bold text-gray-900 dark:text-white mb-4">
+        <h2 className="text-3xl font-bold text-[var(--ink)] mb-4">
           CLI Usage
         </h2>
 
         <VideoTutorial
-          videoId={getVideoTutorial("cliUsage")?.videoId || comingSoonId}
+          src={getVideoTutorial("cliUsage")?.src}
+          poster={getVideoTutorial("cliUsage")?.poster}
+          videoId={getVideoTutorial("cliUsage")?.videoId}
           title={
             getVideoTutorial("cliUsage")?.title || "CLI Commands & Options"
           }
@@ -1994,10 +2009,10 @@ npx openapi-sync generate-client --help`}
           language="bash"
         />
 
-        <h3 className="text-2xl font-semibold text-gray-900 dark:text-white mb-4 mt-8">
+        <h3 className="text-2xl font-semibold text-[var(--ink)] mb-4 mt-8">
           Non-Interactive Project Initialization
         </h3>
-        <p className="text-gray-600 dark:text-gray-300 mb-4">
+        <p className="text-[var(--ink-secondary)] mb-4">
           Initialize openapi-sync non-interactively without stdin prompts — ideal for CI/CD pipelines and AI agent automation. Configure spec authentication directly during initialization:
         </p>
         <CodeBlock
@@ -2023,10 +2038,10 @@ npx openapi-sync init --no-interactive \\
           language="bash"
         />
 
-        <h3 className="text-2xl font-semibold text-gray-900 dark:text-white mb-4 mt-8">
+        <h3 className="text-2xl font-semibold text-[var(--ink)] mb-4 mt-8">
           Zero-Config CLI Execution &amp; Config Overrides
         </h3>
-        <p className="text-gray-600 dark:text-gray-300 mb-4">
+        <p className="text-[var(--ink-secondary)] mb-4">
           You can run openapi-sync completely from terminal scripts without creating any configuration file on disk. Pass any property supported by the configuration file via CLI flags:
         </p>
         <CodeBlock
@@ -2056,14 +2071,14 @@ npx openapi-sync --config-json '{"api":{"main":"https://api.example.com/spec.jso
           language="bash"
         />
 
-        <h3 className="text-2xl font-semibold text-gray-900 dark:text-white mb-4 mt-8">
+        <h3 className="text-2xl font-semibold text-[var(--ink)] mb-4 mt-8">
           CLI Improvements
         </h3>
 
-        <h4 className="text-xl font-semibold text-gray-900 dark:text-white mb-3">
+        <h4 className="text-xl font-semibold text-[var(--ink)] mb-3">
           CLI Arguments Override Config
         </h4>
-        <p className="text-gray-600 dark:text-gray-300 mb-4">
+        <p className="text-[var(--ink-secondary)] mb-4">
           CLI options now correctly override configuration file settings:
         </p>
         <CodeBlock
@@ -2083,10 +2098,10 @@ npx openapi-sync generate-client \\
           language="bash"
         />
 
-        <h4 className="text-xl font-semibold text-gray-900 dark:text-white mb-3 mt-6">
+        <h4 className="text-xl font-semibold text-[var(--ink)] mb-3 mt-6">
           Streamlined Interactive Setup
         </h4>
-        <p className="text-gray-600 dark:text-gray-300 mb-4">
+        <p className="text-[var(--ink-secondary)] mb-4">
           The interactive setup wizard is now simpler - selecting folder
           splitting automatically enables tag-based organization:
         </p>
@@ -2103,10 +2118,10 @@ npx openapi-sync generate-client \\
           language="bash"
         />
 
-        <h4 className="text-xl font-semibold text-gray-900 dark:text-white mb-3 mt-6">
+        <h4 className="text-xl font-semibold text-[var(--ink)] mb-3 mt-6">
           Machine-Readable Output (CI/CD &amp; Agent-Safe)
         </h4>
-        <p className="text-gray-600 dark:text-gray-300 mb-4">
+        <p className="text-[var(--ink-secondary)] mb-4">
           All commands support <code>--json</code> for structured stdout output
           and <code>--silent</code> to suppress all logs. Ideal for scripting,
           CI pipelines, and AI agent integrations:
@@ -2137,8 +2152,8 @@ npx openapi-sync generate-client --type react-query --json
 npx openapi-sync --silent && echo "Sync OK!"`}
           language="bash"
         />
-        <div className="bg-blue-50 dark:bg-blue-900/20 border-l-4 border-blue-600 dark:border-blue-500 p-4 rounded mt-4">
-          <p className="text-sm text-gray-700 dark:text-gray-300">
+        <div className="bg-[var(--recessed)] border-l-2 border-[var(--border-strong)] p-4 rounded-[2px] mt-4">
+          <p className="text-sm text-[var(--ink-secondary)]">
             <strong>Tip:</strong> The <code>--json</code> flag implies{" "}
             <code>--silent</code>. The process exit code is{" "}
             <code>0</code> on success and <code>1</code> on failure, so it
@@ -2149,10 +2164,10 @@ npx openapi-sync --silent && echo "Sync OK!"`}
 
       {/* Diagnostic Doctor */}
       <section id="doctor" className="mb-16">
-        <h2 className="text-3xl font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-3">
-          <span>🩺</span> Diagnostic Doctor
+        <h2 className="text-3xl font-bold text-[var(--ink)] mb-4 flex items-center gap-3">
+          Diagnostic Doctor
         </h2>
-        <p className="text-gray-600 dark:text-gray-300 mb-4">
+        <p className="text-[var(--ink-secondary)] mb-4">
           The <code>doctor</code> command provides automated self-healing and environment diagnostics. It audits your configuration syntax, specification reachability over the network, installed validation peer dependencies (Zod, Yup, Joi), schema cache integrity, and filesystem write permissions.
         </p>
 
@@ -2165,10 +2180,10 @@ npx openapi-sync doctor --json`}
           language="bash"
         />
 
-        <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3 mt-6">
+        <h3 className="text-xl font-semibold text-[var(--ink)] mb-3 mt-6">
           Automated Health Checks Performed
         </h3>
-        <ul className="list-disc pl-6 space-y-2 text-gray-600 dark:text-gray-300 mb-6">
+        <ul className="list-disc pl-6 space-y-2 text-[var(--ink-secondary)] mb-6">
           <li><strong>Configuration File:</strong> Verifies that <code>openapi.sync.ts</code>, <code>.js</code>, or <code>.json</code> exists and parses without schema errors.</li>
           <li><strong>Spec Reachability:</strong> Pings remote URLs with configured authentication or verifies local spec file existence, confirming valid HTTP 200 responses and reachable paths.</li>
           <li><strong>Peer Dependencies:</strong> Checks whether your configured validation library (<code>zod</code>, <code>yup</code>, or <code>joi</code>) is installed in <code>node_modules</code> and reports version status.</li>
@@ -2176,10 +2191,10 @@ npx openapi-sync doctor --json`}
           <li><strong>Folder Permissions:</strong> Verifies write access to the configured output directory (e.g. <code>./src/api</code>).</li>
         </ul>
 
-        <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3">
+        <h3 className="text-xl font-semibold text-[var(--ink)] mb-3">
           Structured JSON Health Report
         </h3>
-        <p className="text-gray-600 dark:text-gray-300 mb-3">
+        <p className="text-[var(--ink-secondary)] mb-3">
           When run with <code>--json</code>, <code>doctor</code> outputs a pure JSON object ideal for pre-flight pipeline checks and AI assistants:
         </p>
         <CodeBlock
@@ -2199,10 +2214,10 @@ npx openapi-sync doctor --json`}
 
       {/* Stale File Purge */}
       <section id="purge" className="mb-16">
-        <h2 className="text-3xl font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-3">
-          <span>🧹</span> Stale File Purge
+        <h2 className="text-3xl font-bold text-[var(--ink)] mb-4 flex items-center gap-3">
+          Stale File Purge
         </h2>
-        <p className="text-gray-600 dark:text-gray-300 mb-4">
+        <p className="text-[var(--ink-secondary)] mb-4">
           As your API evolves, endpoints and data models are frequently renamed or deprecated. Standard code generators leave obsolete files behind, causing dead code and broken imports. <code>openapi-sync</code> maintains a manifest at <code>.openapi-sync/manifest.json</code> to track all generated files, allowing you to safely detect and clean up orphaned files.
         </p>
 
@@ -2221,23 +2236,23 @@ npx openapi-sync purge --api petstore --yes`}
           language="bash"
         />
 
-        <div className="bg-emerald-50 dark:bg-emerald-900/20 border-l-4 border-emerald-600 dark:border-emerald-500 p-4 rounded mt-4">
-          <p className="text-sm text-gray-700 dark:text-gray-300">
-            <strong>💡 Pro-Tip:</strong> Run <code>npx openapi-sync purge --dry-run --json</code> inside your CI pipeline to alert developers when previously generated API files need pruning.
+        <div className="bg-[var(--ok-tint)] border-l-2 border-[var(--ok)] p-4 rounded-[2px] mt-4">
+          <p className="text-sm text-[var(--ink-secondary)]">
+            <strong>Pro-Tip:</strong> Run <code>npx openapi-sync purge --dry-run --json</code> inside your CI pipeline to alert developers when previously generated API files need pruning.
           </p>
         </div>
       </section>
 
       {/* Programmatic Usage */}
       <section id="programmatic-usage" className="mb-16">
-        <h2 className="text-3xl font-bold text-gray-900 dark:text-white mb-4">
+        <h2 className="text-3xl font-bold text-[var(--ink)] mb-4">
           Programmatic Usage
         </h2>
 
         <VideoTutorial
-          videoId={
-            getVideoTutorial("programmaticUsage")?.videoId || comingSoonId
-          }
+          src={getVideoTutorial("programmaticUsage")?.src}
+          poster={getVideoTutorial("programmaticUsage")?.poster}
+          videoId={getVideoTutorial("programmaticUsage")?.videoId}
           title={
             getVideoTutorial("programmaticUsage")?.title ||
             "Programmatic API Usage"
@@ -2246,11 +2261,11 @@ npx openapi-sync purge --api petstore --yes`}
           duration={getVideoTutorial("programmaticUsage")?.duration}
         />
 
-        <p className="text-gray-600 dark:text-gray-300 mb-4">
+        <p className="text-[var(--ink-secondary)] mb-4">
           <code>openapi-sync</code> exports a complete suite of programmatic TypeScript functions for full automation in Node.js, scripts, build tools, and AI agents.
         </p>
 
-        <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3 mt-6">
+        <h3 className="text-xl font-semibold text-[var(--ink)] mb-3 mt-6">
           Synchronize &amp; Generate Clients
         </h3>
         <CodeBlock
@@ -2272,7 +2287,7 @@ console.log("Client files written:", clientResult.filesWritten);`}
           language="typescript"
         />
 
-        <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3 mt-6">
+        <h3 className="text-xl font-semibold text-[var(--ink)] mb-3 mt-6">
           Inspect, Query &amp; Validate Without Regenerating
         </h3>
         <CodeBlock
@@ -2316,7 +2331,7 @@ console.log(typeDecl);`}
           language="typescript"
         />
 
-        <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3 mt-6">
+        <h3 className="text-xl font-semibold text-[var(--ink)] mb-3 mt-6">
           Diagnostic Health Checks &amp; Stale Cleanup
         </h3>
         <CodeBlock
@@ -2338,78 +2353,78 @@ console.log("Removed stale files:", purgeReport.purged);`}
 
       {/* MCP Integration */}
       <section id="mcp-integration" className="mb-16">
-        <h2 className="text-3xl font-bold text-gray-900 dark:text-white mb-4">
+        <h2 className="text-3xl font-bold text-[var(--ink)] mb-4">
           AI Agent Integration (MCP)
         </h2>
-        <p className="text-gray-600 dark:text-gray-300 mb-6">
+        <p className="text-[var(--ink-secondary)] mb-6">
           OpenAPI Sync includes a full-featured{" "}
           <strong>Model Context Protocol (MCP) server</strong>. Instead of pasting massive 5MB–15MB Swagger or OpenAPI specifications into an AI prompt — which blows past token limits and induces hallucinations — coding assistants (Cursor, Claude Desktop, Windsurf, Zed, and custom AI agents) connect directly to OpenAPI Sync over <code>stdio</code> to query only the exact endpoints, schemas, and types they need.
         </p>
 
-        <div className="bg-violet-50 dark:bg-violet-900/20 border-l-4 border-violet-600 dark:border-violet-500 p-4 rounded mb-8">
-          <p className="text-sm text-gray-700 dark:text-gray-300 mb-0">
-            <strong>🤖 Two ways to install:</strong> You can spin up the MCP server directly via the dedicated zero-install npm package{" "}
+        <div className="bg-[var(--recessed)] border-l-2 border-[var(--accent)] p-4 rounded-[2px] mb-8">
+          <p className="text-sm text-[var(--ink-secondary)] mb-0">
+            <strong>Two ways to install:</strong> You can spin up the MCP server directly via the dedicated zero-install npm package{" "}
             <code>npx openapi-sync-mcp</code>, or run it through your project&apos;s main CLI via{" "}
             <code>npx openapi-sync mcp</code>.
           </p>
         </div>
 
         {/* 4 Access Methods Grid */}
-        <h3 className="text-2xl font-semibold text-gray-900 dark:text-white mb-4">
+        <h3 className="text-2xl font-semibold text-[var(--ink)] mb-4">
           4 Ways Humans & Agents Access OpenAPI Sync
         </h3>
-        <p className="text-gray-600 dark:text-gray-300 mb-6">
+        <p className="text-[var(--ink-secondary)] mb-6">
           Depending on whether your workflow runs through an IDE chat window, an autonomous agent in a terminal, or custom automation scripts, OpenAPI Sync offers 4 native access methods:
         </p>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-10">
-          <div className="border border-gray-200 dark:border-gray-800 rounded-xl p-5 bg-white dark:bg-gray-900 shadow-sm">
+          <div className="border border-[var(--border)] rounded-[2px] p-5 bg-[var(--bg)]">
             <div className="flex items-center gap-3 mb-2">
-              <span className="text-2xl">📦</span>
-              <h4 className="text-lg font-semibold text-gray-900 dark:text-white m-0">
-                1. Dedicated MCP Package
+              <span className="font-mono text-xs font-semibold text-[var(--accent)]">01</span>
+              <h4 className="text-lg font-semibold text-[var(--ink)] m-0">
+                Dedicated MCP Package
               </h4>
             </div>
-            <p className="text-sm text-gray-600 dark:text-gray-400 mb-3">
+            <p className="text-sm text-[var(--ink-secondary)] mb-3">
               Zero project install required. Point your Cursor or Claude Desktop config directly to npm and start querying API tools instantly.
             </p>
             <CodeBlock code="npx -y openapi-sync-mcp" language="bash" />
           </div>
 
-          <div className="border border-gray-200 dark:border-gray-800 rounded-xl p-5 bg-white dark:bg-gray-900 shadow-sm">
+          <div className="border border-[var(--border)] rounded-[2px] p-5 bg-[var(--bg)]">
             <div className="flex items-center gap-3 mb-2">
-              <span className="text-2xl">⚡</span>
-              <h4 className="text-lg font-semibold text-gray-900 dark:text-white m-0">
-                2. Main CLI MCP Command
+              <span className="font-mono text-xs font-semibold text-[var(--accent)]">02</span>
+              <h4 className="text-lg font-semibold text-[var(--ink)] m-0">
+                Main CLI MCP Command
               </h4>
             </div>
-            <p className="text-sm text-gray-600 dark:text-gray-400 mb-3">
+            <p className="text-sm text-[var(--ink-secondary)] mb-3">
               If <code>openapi-sync</code> is already in your repository&apos;s <code>devDependencies</code> or global PATH, run the built-in MCP command directly.
             </p>
             <CodeBlock code="npx openapi-sync mcp" language="bash" />
           </div>
 
-          <div className="border border-gray-200 dark:border-gray-800 rounded-xl p-5 bg-white dark:bg-gray-900 shadow-sm">
+          <div className="border border-[var(--border)] rounded-[2px] p-5 bg-[var(--bg)]">
             <div className="flex items-center gap-3 mb-2">
-              <span className="text-2xl">🤖</span>
-              <h4 className="text-lg font-semibold text-gray-900 dark:text-white m-0">
-                3. Agent-Safe CLI (<code className="text-xs">--json</code>)
+              <span className="font-mono text-xs font-semibold text-[var(--accent)]">03</span>
+              <h4 className="text-lg font-semibold text-[var(--ink)] m-0">
+                Agent-Safe CLI (<code className="text-xs">--json</code>)
               </h4>
             </div>
-            <p className="text-sm text-gray-600 dark:text-gray-400 mb-3">
+            <p className="text-sm text-[var(--ink-secondary)] mb-3">
               For autonomous agents with bash/terminal access (Cursor Agent, Claude Code, Antigravity). Runs 100% non-interactively with structured JSON envelopes.
             </p>
             <CodeBlock code="npx openapi-sync list-endpoints --json" language="bash" />
           </div>
 
-          <div className="border border-gray-200 dark:border-gray-800 rounded-xl p-5 bg-white dark:bg-gray-900 shadow-sm">
+          <div className="border border-[var(--border)] rounded-[2px] p-5 bg-[var(--bg)]">
             <div className="flex items-center gap-3 mb-2">
-              <span className="text-2xl">🧩</span>
-              <h4 className="text-lg font-semibold text-gray-900 dark:text-white m-0">
-                4. Programmatic Node / ESM API
+              <span className="font-mono text-xs font-semibold text-[var(--accent)]">04</span>
+              <h4 className="text-lg font-semibold text-[var(--ink)] m-0">
+                Programmatic Node / ESM API
               </h4>
             </div>
-            <p className="text-sm text-gray-600 dark:text-gray-400 mb-3">
+            <p className="text-sm text-[var(--ink-secondary)] mb-3">
               Import the runtime directly in TypeScript/Node scripts, CI pipelines, or internal developer portals for seamless workflow automation.
             </p>
             <CodeBlock code={`import { ValidateConfig, Init } from "openapi-sync";
@@ -2419,14 +2434,14 @@ import "openapi-sync/mcp";`} language="typescript" />
         </div>
 
         {/* Host Setup Guides */}
-        <h3 className="text-2xl font-semibold text-gray-900 dark:text-white mb-4">
+        <h3 className="text-2xl font-semibold text-[var(--ink)] mb-4">
           Host Configuration Guides
         </h3>
 
-        <h4 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
+        <h4 className="text-lg font-semibold text-[var(--ink)] mb-2">
           1. Setup for Cursor
         </h4>
-        <p className="text-gray-600 dark:text-gray-300 mb-3">
+        <p className="text-[var(--ink-secondary)] mb-3">
           Create or update <code>.cursor/mcp.json</code> in your project root to enable project-scoped tools:
         </p>
         <CodeBlock
@@ -2444,19 +2459,19 @@ import "openapi-sync/mcp";`} language="typescript" />
         <div className="flex items-center gap-3 my-3 not-prose">
           <a
             href="cursor://anysphere.cursor-deeplink/mcp/install?name=openapi-sync&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIm9wZW5hcGktc3luYy1tY3AiXX0="
-            className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-lg shadow-sm transition-all no-underline"
+            className="inline-flex items-center gap-2 px-4 py-2 bg-[var(--ink)] hover:bg-[var(--accent)] text-[var(--bg)] hover:text-[#FDFCF9] font-mono text-xs font-semibold uppercase tracking-wider rounded-[2px] transition-colors no-underline"
           >
-            <span>⚡</span> One-Click Install in Cursor
+            One-Click Install in Cursor →
           </a>
         </div>
-        <p className="text-xs text-gray-500 dark:text-gray-400 mt-2 mb-6">
+        <p className="text-xs text-[var(--ink-muted)] mt-2 mb-6">
           Tip: You can also add it globally via <strong>Cursor Settings → Features → MCP → + Add New MCP Server</strong> with command <code>npx -y openapi-sync-mcp</code>.
         </p>
 
-        <h4 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
+        <h4 className="text-lg font-semibold text-[var(--ink)] mb-2">
           2. Setup for Claude Desktop
         </h4>
-        <p className="text-gray-600 dark:text-gray-300 mb-3">
+        <p className="text-[var(--ink-secondary)] mb-3">
           Add the following to your Claude Desktop configuration file at{" "}
           <code>
             ~/Library/Application Support/Claude/claude_desktop_config.json
@@ -2477,10 +2492,10 @@ import "openapi-sync/mcp";`} language="typescript" />
           language="json"
         />
 
-        <h4 className="text-lg font-semibold text-gray-900 dark:text-white mb-2 mt-6">
+        <h4 className="text-lg font-semibold text-[var(--ink)] mb-2 mt-6">
           3. Setup for Windsurf (Codeium)
         </h4>
-        <p className="text-gray-600 dark:text-gray-300 mb-3">
+        <p className="text-[var(--ink-secondary)] mb-3">
           Add the server entry to <code>~/.codeium/windsurf/mcp_config.json</code>:
         </p>
         <CodeBlock
@@ -2495,10 +2510,10 @@ import "openapi-sync/mcp";`} language="typescript" />
           language="json"
         />
 
-        <h4 className="text-lg font-semibold text-gray-900 dark:text-white mb-2 mt-6">
+        <h4 className="text-lg font-semibold text-[var(--ink)] mb-2 mt-6">
           4. Setup for Zed
         </h4>
-        <p className="text-gray-600 dark:text-gray-300 mb-3">
+        <p className="text-[var(--ink-secondary)] mb-3">
           Add the server to your Zed <code>settings.json</code> under <code>context_servers</code>:
         </p>
         <CodeBlock
@@ -2516,10 +2531,10 @@ import "openapi-sync/mcp";`} language="typescript" />
           language="json"
         />
 
-        <h4 className="text-lg font-semibold text-gray-900 dark:text-white mb-2 mt-6">
+        <h4 className="text-lg font-semibold text-[var(--ink)] mb-2 mt-6">
           5. Setup for Google Antigravity
         </h4>
-        <p className="text-gray-600 dark:text-gray-300 mb-3">
+        <p className="text-[var(--ink-secondary)] mb-3">
           Add the server to your global Antigravity configuration (<code>~/.gemini/config/mcp_config.json</code>) or your project root (<code>.agents/mcp_config.json</code>):
         </p>
         <CodeBlock
@@ -2535,25 +2550,25 @@ import "openapi-sync/mcp";`} language="typescript" />
         />
 
         {/* Tools Reference */}
-        <h3 className="text-2xl font-semibold text-gray-900 dark:text-white mb-3 mt-10">
+        <h3 className="text-2xl font-semibold text-[var(--ink)] mb-3 mt-10">
           All 11 Available MCP Tools
         </h3>
-        <p className="text-gray-600 dark:text-gray-300 mb-4">
+        <p className="text-[var(--ink-secondary)] mb-4">
           When connected, your AI assistant receives immediate access to these 11 structured tools:
         </p>
         <div className="overflow-x-auto mb-10">
-          <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700 border border-gray-200 dark:border-gray-700 rounded-lg">
-            <thead className="bg-gray-50 dark:bg-gray-800">
+          <table className="min-w-full divide-y divide-[var(--border)] border border-[var(--border)] rounded-[2px]">
+            <thead className="bg-[var(--recessed)]">
               <tr>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">
+                <th className="px-4 py-3 text-left text-xs font-medium text-[var(--ink-muted)] uppercase">
                   Tool Name
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">
+                <th className="px-4 py-3 text-left text-xs font-medium text-[var(--ink-muted)] uppercase">
                   Description & Key Arguments
                 </th>
               </tr>
             </thead>
-            <tbody className="bg-white dark:bg-gray-900 divide-y divide-gray-200 dark:divide-gray-700">
+            <tbody className="bg-[var(--surface)] divide-y divide-[var(--border)]">
               {[
                 ["openapi_sync_read_config", "Read and parse current openapi.sync configuration without executing sync"],
                 ["openapi_sync_init", "Create a new config file non-interactively with auth, preset, and runSync flags"],
@@ -2567,9 +2582,9 @@ import "openapi-sync/mcp";`} language="typescript" />
                 ["openapi_sync_generate_client", "Generate typed client (fetch, next-fetch, axios, react-query, swr, rtk-query; supports frozen, useSnapshot)"],
                 ["openapi_sync_purge", "Detect and purge stale generated files from previous API specs (supports dryRun and yes)"],
               ].map(([tool, desc]) => (
-                <tr key={tool} className="hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors">
-                  <td className="px-4 py-3 text-sm font-mono text-violet-700 dark:text-violet-300 whitespace-nowrap">{tool}</td>
-                  <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">{desc}</td>
+                <tr key={tool} className="hover:bg-[var(--recessed)] transition-colors">
+                  <td className="px-4 py-3 text-sm font-mono text-[var(--accent)] whitespace-nowrap">{tool}</td>
+                  <td className="px-4 py-3 text-sm text-[var(--ink-secondary)]">{desc}</td>
                 </tr>
               ))}
             </tbody>
@@ -2577,10 +2592,10 @@ import "openapi-sync/mcp";`} language="typescript" />
         </div>
 
         {/* Multi-Step Agent Workflow */}
-        <h3 className="text-2xl font-semibold text-gray-900 dark:text-white mb-3">
+        <h3 className="text-2xl font-semibold text-[var(--ink)] mb-3">
           Typical Agent Multi-Turn Workflow
         </h3>
-        <p className="text-gray-600 dark:text-gray-300 mb-4">
+        <p className="text-[var(--ink-secondary)] mb-4">
           Once the MCP server is configured in Cursor or Claude, you can prompt the agent naturally:
         </p>
         <CodeBlock
@@ -2598,32 +2613,32 @@ import "openapi-sync/mcp";`} language="typescript" />
         />
 
         {/* External Marketplaces & Registries */}
-        <h3 className="text-2xl font-semibold text-gray-900 dark:text-white mb-4 mt-12">
-          🌐 External Marketplaces &amp; Registries
+        <h3 className="text-2xl font-semibold text-[var(--ink)] mb-4 mt-12">
+          External Marketplaces &amp; Registries
         </h3>
-        <p className="text-gray-600 dark:text-gray-300 mb-6">
+        <p className="text-[var(--ink-secondary)] mb-6">
           The <code>openapi-sync-mcp</code> server is registered, indexed, and installable across all major Model Context Protocol marketplaces and registries:
         </p>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-10 not-prose">
           {/* Cursor Directory */}
-          <div className="border border-gray-200 dark:border-gray-800 rounded-xl p-5 bg-white dark:bg-gray-900 shadow-sm flex flex-col justify-between">
+          <div className="border border-[var(--border)] rounded-[2px] p-5 bg-[var(--bg)] flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between mb-3">
-                <span className="text-xl font-bold text-gray-900 dark:text-white flex items-center gap-2">
-                  ⚡ Cursor Directory
+                <span className="text-lg font-display font-bold text-[var(--ink)]">
+                  Cursor Directory
                 </span>
-                <span className="text-xs bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400 font-medium px-2 py-0.5 rounded-full">
+                <span className="text-[10px] font-mono uppercase bg-[var(--recessed)] border border-[var(--border)] text-[var(--ink-secondary)] font-medium px-2 py-0.5 rounded-[2px]">
                   1-Click Install
                 </span>
               </div>
-              <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
+              <p className="text-sm text-[var(--ink-secondary)] mb-4">
                 The premier hub for Cursor rules and MCP extensions. Deep link opens Cursor and configures the server automatically.
               </p>
               <div className="mb-4">
                 <a
                   href="cursor://anysphere.cursor-deeplink/mcp/install?name=openapi-sync&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIm9wZW5hcGktc3luYy1tY3AiXX0="
-                  className="inline-flex items-center justify-center w-full gap-2 px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium rounded-lg shadow-sm transition-all"
+                  className="inline-flex items-center justify-center w-full gap-2 px-3 py-2 bg-[var(--ink)] hover:bg-[var(--accent)] text-[var(--bg)] hover:text-[#FDFCF9] font-mono text-xs font-semibold uppercase tracking-wider rounded-[2px] transition-colors"
                 >
                   Install Directly in Cursor
                 </a>
@@ -2633,27 +2648,27 @@ import "openapi-sync/mcp";`} language="typescript" />
               href="https://cursor.directory"
               target="_blank"
               rel="noopener noreferrer"
-              className="text-sm font-medium text-violet-600 dark:text-violet-400 hover:underline inline-flex items-center gap-1"
+              className="font-mono text-xs font-semibold text-[var(--accent)] hover:underline inline-flex items-center gap-1"
             >
               Browse Cursor Directory →
             </a>
           </div>
 
           {/* Glama.ai */}
-          <div className="border border-gray-200 dark:border-gray-800 rounded-xl p-5 bg-white dark:bg-gray-900 shadow-sm flex flex-col justify-between">
+          <div className="border border-[var(--border)] rounded-[2px] p-5 bg-[var(--bg)] flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between mb-3">
-                <span className="text-xl font-bold text-gray-900 dark:text-white flex items-center gap-2">
-                  🛡️ Glama.ai
+                <span className="text-lg font-display font-bold text-[var(--ink)]">
+                  Glama.ai
                 </span>
-                <span className="text-xs bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-400 font-medium px-2 py-0.5 rounded-full">
+                <span className="text-[10px] font-mono uppercase bg-[var(--recessed)] border border-[var(--border)] text-[var(--ink-secondary)] font-medium px-2 py-0.5 rounded-[2px]">
                   Schema Verified
                 </span>
               </div>
-              <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
+              <p className="text-sm text-[var(--ink-secondary)] mb-4">
                 Production-grade MCP server catalog with verified maintainership and tool schema introspection.
               </p>
-              <div className="bg-gray-50 dark:bg-gray-800 p-2.5 rounded text-xs font-mono text-gray-700 dark:text-gray-300 mb-4">
+              <div className="bg-[var(--recessed)] border border-[var(--border)] p-2.5 rounded-[2px] text-xs font-mono text-[var(--ink)] mb-4">
                 Verified via glama.json
               </div>
             </div>
@@ -2661,27 +2676,27 @@ import "openapi-sync/mcp";`} language="typescript" />
               href="https://glama.ai/mcp/servers"
               target="_blank"
               rel="noopener noreferrer"
-              className="text-sm font-medium text-violet-600 dark:text-violet-400 hover:underline inline-flex items-center gap-1"
+              className="font-mono text-xs font-semibold text-[var(--accent)] hover:underline inline-flex items-center gap-1"
             >
               Explore on Glama.ai →
             </a>
           </div>
 
           {/* npm Registry */}
-          <div className="border border-gray-200 dark:border-gray-800 rounded-xl p-5 bg-white dark:bg-gray-900 shadow-sm flex flex-col justify-between">
+          <div className="border border-[var(--border)] rounded-[2px] p-5 bg-[var(--bg)] flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between mb-3">
-                <span className="text-xl font-bold text-gray-900 dark:text-white flex items-center gap-2">
-                  📦 npm Registry
+                <span className="text-lg font-display font-bold text-[var(--ink)]">
+                  npm Registry
                 </span>
-                <span className="text-xs bg-red-100 dark:bg-red-950/60 text-red-700 dark:text-red-400 font-medium px-2 py-0.5 rounded-full">
+                <span className="text-[10px] font-mono uppercase bg-[var(--accent-tint)] border border-[var(--accent)] text-[var(--accent)] font-medium px-2 py-0.5 rounded-[2px]">
                   Official
                 </span>
               </div>
-              <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
+              <p className="text-sm text-[var(--ink-secondary)] mb-4">
                 The official standalone npm package providing the zero-install executable runtime.
               </p>
-              <div className="bg-gray-50 dark:bg-gray-800 p-2.5 rounded text-xs font-mono text-gray-700 dark:text-gray-300 mb-4 overflow-x-auto">
+              <div className="bg-[var(--recessed)] border border-[var(--border)] p-2.5 rounded-[2px] text-xs font-mono text-[var(--ink)] mb-4 overflow-x-auto">
                 npx openapi-sync-mcp
               </div>
             </div>
@@ -2689,27 +2704,27 @@ import "openapi-sync/mcp";`} language="typescript" />
               href="https://www.npmjs.com/package/openapi-sync-mcp"
               target="_blank"
               rel="noopener noreferrer"
-              className="text-sm font-medium text-violet-600 dark:text-violet-400 hover:underline inline-flex items-center gap-1"
+              className="font-mono text-xs font-semibold text-[var(--accent)] hover:underline inline-flex items-center gap-1"
             >
               View on npm →
             </a>
           </div>
 
           {/* Official MCP Registry & Antigravity MCP Store */}
-          <div className="border border-gray-200 dark:border-gray-800 rounded-xl p-5 bg-white dark:bg-gray-900 shadow-sm flex flex-col justify-between">
+          <div className="border border-[var(--border)] rounded-[2px] p-5 bg-[var(--bg)] flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between mb-3">
-                <span className="text-xl font-bold text-gray-900 dark:text-white flex items-center gap-2">
-                  🪐 Antigravity &amp; MCP Store
+                <span className="text-lg font-display font-bold text-[var(--ink)]">
+                  Antigravity &amp; MCP Store
                 </span>
-                <span className="text-xs bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 font-medium px-2 py-0.5 rounded-full">
+                <span className="text-[10px] font-mono uppercase bg-[var(--ok-tint)] border border-[var(--ok)] text-[var(--ok)] font-medium px-2 py-0.5 rounded-[2px]">
                   Official Registry
                 </span>
               </div>
-              <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
+              <p className="text-sm text-[var(--ink-secondary)] mb-4">
                 Indexed in the official Model Context Protocol Registry and discoverable across Antigravity IDE and compatible clients.
               </p>
-              <div className="bg-gray-50 dark:bg-gray-800 p-2.5 rounded text-xs font-mono text-gray-700 dark:text-gray-300 mb-4 overflow-x-auto">
+              <div className="bg-[var(--recessed)] border border-[var(--border)] p-2.5 rounded-[2px] text-xs font-mono text-[var(--ink)] mb-4 overflow-x-auto">
                 io.github.akintomiwa-fisayo/openapi-sync-mcp
               </div>
             </div>
@@ -2717,7 +2732,7 @@ import "openapi-sync/mcp";`} language="typescript" />
               href="https://registry.modelcontextprotocol.io"
               target="_blank"
               rel="noopener noreferrer"
-              className="text-sm font-medium text-violet-600 dark:text-violet-400 hover:underline inline-flex items-center gap-1"
+              className="font-mono text-xs font-semibold text-[var(--accent)] hover:underline inline-flex items-center gap-1"
             >
               View MCP Registry →
             </a>
@@ -2727,13 +2742,13 @@ import "openapi-sync/mcp";`} language="typescript" />
 
       {/* CI Spec Pinning & Breaking-Change Checks */}
       <section id="ci-pinning" className="mb-16">
-        <h2 className="text-3xl font-bold text-gray-900 dark:text-white mb-4">
+        <h2 className="text-3xl font-bold text-[var(--ink)] mb-4">
           CI Spec Pinning &amp; Breaking-Change Checks
         </h2>
-        <p className="text-gray-600 dark:text-gray-300 mb-4">
+        <p className="text-[var(--ink-secondary)] mb-4">
           Generating client code directly from a floating <code>latest</code> OpenAPI URL during production builds can silently alter your TypeScript types or Zod/Yup/Joi validation schemas without a backend contract review.
         </p>
-        <p className="text-gray-600 dark:text-gray-300 mb-4">
+        <p className="text-[var(--ink-secondary)] mb-4">
           <strong>Recommended CI/PR workflow:</strong> Commit your generated client files along with <code>.openapi-sync/lock.json</code> and <code>.openapi-sync/snapshots/</code>, run <code>npx openapi-sync</code> inside dedicated PRs so diffs are reviewed before merge, and gate CI builds with <code>--frozen</code>, <code>--use-snapshot</code>, and <code>diff --fail-on-breaking</code>.
         </p>
         <CodeBlock
@@ -2752,29 +2767,29 @@ npx openapi-sync diff --fail-on-breaking`}
 
       {/* Error Code Reference */}
       <section id="error-codes" className="mb-16">
-        <h2 className="text-3xl font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-3">
-          <span>⚠️</span> Error Code Reference
+        <h2 className="text-3xl font-bold text-[var(--ink)] mb-4 flex items-center gap-3">
+          Error Code Reference
         </h2>
-        <p className="text-gray-600 dark:text-gray-300 mb-6">
+        <p className="text-[var(--ink-secondary)] mb-6">
           Every error emitted by <code>openapi-sync</code> belongs to a typed subclass of <code>OpenApiSyncError</code> with a stable machine-readable <code>code</code> string. Whether parsing CLI JSON output or handling errors in TypeScript, applications and AI agents can deterministically branch on error types:
         </p>
 
         <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700 border border-gray-200 dark:border-gray-700 rounded-lg">
-            <thead className="bg-gray-50 dark:bg-gray-800">
+          <table className="min-w-full divide-y divide-[var(--border)] border border-[var(--border)] rounded-[2px]">
+            <thead className="bg-[var(--recessed)]">
               <tr>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">
+                <th className="px-4 py-3 text-left text-xs font-medium text-[var(--ink-muted)] uppercase">
                   Error Code
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">
+                <th className="px-4 py-3 text-left text-xs font-medium text-[var(--ink-muted)] uppercase">
                   Error Class
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">
+                <th className="px-4 py-3 text-left text-xs font-medium text-[var(--ink-muted)] uppercase">
                   Description &amp; Suggested Remediation
                 </th>
               </tr>
             </thead>
-            <tbody className="bg-white dark:bg-gray-900 divide-y divide-gray-200 dark:divide-gray-700">
+            <tbody className="bg-[var(--surface)] divide-y divide-[var(--border)]">
               {[
                 ["CONFIG_NOT_FOUND", "ConfigNotFoundError", "No openapi.sync config file found in cwd. Run `npx openapi-sync init -y` or pass `--api-url`."],
                 ["CONFIG_PARSE_FAILED", "ConfigParseError", "Configuration file failed to evaluate or parse. Verify TypeScript syntax or ensure referenced environment variables exist."],
@@ -2788,10 +2803,10 @@ npx openapi-sync diff --fail-on-breaking`}
                 ["SPEC_LOCK_MISSING", "SpecLockNotFoundError", "Missing lock entry or snapshot for `--frozen` / `--use-snapshot`. Run `npx openapi-sync` locally and commit `.openapi-sync/lock.json`."],
                 ["BREAKING_SPEC_CHANGE", "BreakingSpecChangeError", "Breaking API contract change detected under `--fail-on-breaking`."],
               ].map(([code, cls, desc]) => (
-                <tr key={code} className="hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors">
-                  <td className="px-4 py-3 text-sm font-mono text-red-600 dark:text-red-400 font-semibold">{code}</td>
-                  <td className="px-4 py-3 text-sm font-mono text-gray-700 dark:text-gray-300 text-xs">{cls}</td>
-                  <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">{desc}</td>
+                <tr key={code} className="hover:bg-[var(--bg)] transition-colors">
+                  <td className="px-4 py-3 text-sm font-mono text-[var(--accent)] font-semibold">{code}</td>
+                  <td className="px-4 py-3 text-sm font-mono text-[var(--ink-secondary)] text-xs">{cls}</td>
+                  <td className="px-4 py-3 text-sm text-[var(--ink-secondary)]">{desc}</td>
                 </tr>
               ))}
             </tbody>
@@ -2801,12 +2816,14 @@ npx openapi-sync diff --fail-on-breaking`}
 
       {/* Troubleshooting */}
       <section id="troubleshooting" className="mb-16">
-        <h2 className="text-3xl font-bold text-gray-900 dark:text-white mb-4">
+        <h2 className="text-3xl font-bold text-[var(--ink)] mb-4">
           Troubleshooting
         </h2>
 
         <VideoTutorial
-          videoId={getVideoTutorial("troubleshooting")?.videoId || comingSoonId}
+          src={getVideoTutorial("troubleshooting")?.src}
+          poster={getVideoTutorial("troubleshooting")?.poster}
+          videoId={getVideoTutorial("troubleshooting")?.videoId}
           title={
             getVideoTutorial("troubleshooting")?.title ||
             "Common Issues & Troubleshooting"
@@ -2815,71 +2832,71 @@ npx openapi-sync diff --fail-on-breaking`}
           duration={getVideoTutorial("troubleshooting")?.duration}
         />
 
-        <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3">
+        <h3 className="text-xl font-semibold text-[var(--ink)] mb-3">
           Configuration File Not Found
         </h3>
-        <div className="bg-red-50 dark:bg-red-900/20 border-l-4 border-red-600 dark:border-red-500 p-4 rounded mb-4">
-          <p className="text-sm text-gray-900 dark:text-white mb-2">
+        <div className="bg-[var(--accent-tint)] border-l-2 border-[var(--accent)] p-4 rounded-[2px] mb-4">
+          <p className="text-sm text-[var(--ink)] mb-2">
             <strong>Error:</strong> No config found
           </p>
-          <p className="text-sm text-gray-700 dark:text-gray-300">
+          <p className="text-sm text-[var(--ink-secondary)]">
             <strong>Solution:</strong> Ensure you have one of these files in
             your project root:
-            <code className="text-gray-900 dark:text-white bg-gray-200 dark:bg-gray-800 px-1 rounded">
+            <code className="text-[var(--ink)] bg-[var(--recessed)] px-1 rounded-[2px]">
               openapi.sync.json
             </code>
             ,{" "}
-            <code className="text-gray-900 dark:text-white bg-gray-200 dark:bg-gray-800 px-1 rounded">
+            <code className="text-[var(--ink)] bg-[var(--recessed)] px-1 rounded-[2px]">
               openapi.sync.ts
             </code>
             , or{" "}
-            <code className="text-gray-900 dark:text-white bg-gray-200 dark:bg-gray-800 px-1 rounded">
+            <code className="text-[var(--ink)] bg-[var(--recessed)] px-1 rounded-[2px]">
               openapi.sync.js
             </code>
           </p>
         </div>
 
-        <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3 mt-6">
+        <h3 className="text-xl font-semibold text-[var(--ink)] mb-3 mt-6">
           Network Timeout Errors
         </h3>
-        <div className="bg-red-50 dark:bg-red-900/20 border-l-4 border-red-600 dark:border-red-500 p-4 rounded mb-4">
-          <p className="text-sm text-gray-900 dark:text-white mb-2">
+        <div className="bg-[var(--accent-tint)] border-l-2 border-[var(--accent)] p-4 rounded-[2px] mb-4">
+          <p className="text-sm text-[var(--ink)] mb-2">
             <strong>Error:</strong> timeout of 60000ms exceeded
           </p>
-          <p className="text-sm text-gray-700 dark:text-gray-300">
+          <p className="text-sm text-[var(--ink-secondary)]">
             <strong>Solution:</strong> The tool includes automatic retry with
             exponential backoff. Check your internet connection and verify the
             OpenAPI spec URL is accessible.
           </p>
         </div>
 
-        <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3 mt-6">
+        <h3 className="text-xl font-semibold text-[var(--ink)] mb-3 mt-6">
           TypeScript Compilation Errors
         </h3>
-        <div className="bg-red-50 dark:bg-red-900/20 border-l-4 border-red-600 dark:border-red-500 p-4 rounded mb-4">
-          <p className="text-sm text-gray-900 dark:text-white mb-2">
+        <div className="bg-[var(--accent-tint)] border-l-2 border-[var(--accent)] p-4 rounded-[2px] mb-4">
+          <p className="text-sm text-[var(--ink)] mb-2">
             <strong>Error:</strong> Cannot find module
             &apos;./src/api/petstore/types&apos;
           </p>
-          <p className="text-sm text-gray-700 dark:text-gray-300">
+          <p className="text-sm text-[var(--ink-secondary)]">
             <strong>Solution:</strong> Ensure the sync process completed
             successfully and check that the folder path in config is correct.
           </p>
         </div>
 
-        <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3 mt-6">
+        <h3 className="text-xl font-semibold text-[var(--ink)] mb-3 mt-6">
           macOS Big Sur (11.x) - esbuild Installation Error
         </h3>
-        <div className="bg-red-50 dark:bg-red-900/20 border-l-4 border-red-600 dark:border-red-500 p-4 rounded mb-4">
-          <p className="text-sm text-gray-900 dark:text-white mb-2">
+        <div className="bg-[var(--accent-tint)] border-l-2 border-[var(--accent)] p-4 rounded-[2px] mb-4">
+          <p className="text-sm text-[var(--ink)] mb-2">
             <strong>Error:</strong> dyld: Symbol not found:
             _SecTrustCopyCertificateChain
           </p>
-          <p className="text-sm text-gray-700 dark:text-gray-300 mb-3">
+          <p className="text-sm text-[var(--ink-secondary)] mb-3">
             <strong>Cause:</strong> The default esbuild version requires macOS
             12.0+ APIs that aren&apos;t available in Big Sur (darwin 20.x).
           </p>
-          <p className="text-sm text-gray-700 dark:text-gray-300 mb-2">
+          <p className="text-sm text-[var(--ink-secondary)] mb-2">
             <strong>Solution 1:</strong> Install compatible esbuild first:
           </p>
           <CodeBlock
@@ -2890,7 +2907,7 @@ npm install esbuild@0.17.19
 npm install openapi-sync`}
             language="bash"
           />
-          <p className="text-sm text-gray-700 dark:text-gray-300 mt-3 mb-2">
+          <p className="text-sm text-[var(--ink-secondary)] mt-3 mb-2">
             <strong>Solution 2:</strong> Add an override to your package.json:
           </p>
           <CodeBlock
@@ -2901,7 +2918,7 @@ npm install openapi-sync`}
 }`}
             language="json"
           />
-          <p className="text-sm text-gray-700 dark:text-gray-300 mt-3">
+          <p className="text-sm text-[var(--ink-secondary)] mt-3">
             <strong>Note:</strong> This issue only affects macOS Big Sur. Users
             on macOS 12+ are not affected and will get the latest esbuild
             version automatically.
@@ -2911,14 +2928,14 @@ npm install openapi-sync`}
 
       {/* API Reference */}
       <section id="api-reference" className="mb-16">
-        <h2 className="text-3xl font-bold text-gray-900 dark:text-white mb-4">
+        <h2 className="text-3xl font-bold text-[var(--ink)] mb-4">
           API Reference
         </h2>
 
-        <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3">
+        <h3 className="text-xl font-semibold text-[var(--ink)] mb-3">
           Init(options?: InitOptions)
         </h3>
-        <p className="text-gray-600 dark:text-gray-300 mb-4">
+        <p className="text-[var(--ink-secondary)] mb-4">
           Initializes OpenAPI sync with the specified configuration.
         </p>
         <CodeBlock
@@ -2930,7 +2947,7 @@ await Init({
           language="typescript"
         />
 
-        <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3 mt-6">
+        <h3 className="text-xl font-semibold text-[var(--ink)] mb-3 mt-6">
           Exported Types
         </h3>
         <CodeBlock
@@ -2949,10 +2966,10 @@ await Init({
 
       {/* Changelog */}
       <section id="changelog" className="mb-16">
-        <h2 className="text-3xl font-bold text-gray-900 dark:text-white mb-4">
+        <h2 className="text-3xl font-bold text-[var(--ink)] mb-4">
           Changelog
         </h2>
-        <p className="text-gray-600 dark:text-gray-300 mb-6">
+        <p className="text-[var(--ink-secondary)] mb-6">
           Track the evolution of OpenAPI Sync with detailed release notes and
           version history.
         </p>
@@ -2973,33 +2990,32 @@ await Init({
               <div key={release.version} className={containerClass}>
                 <div className="flex items-center gap-2 mb-2">
                   <h4
-                    className={`${isLatest ? "font-bold text-lg" : "font-semibold"
-                      } text-gray-900 dark:text-white`}
+                    className={`${isLatest ? "font-bold text-lg" : "font-semibold" } text-[var(--ink)]`}
                   >
                     v{release.version}
                   </h4>
                   {isLatest && (
-                    <span className="px-2 py-1 text-xs font-semibold bg-green-600 text-white rounded-full">
+                    <span className="px-2 py-1 font-mono text-[11px] font-semibold uppercase tracking-[0.06em] border border-[var(--ok)] bg-[var(--ok-tint)] text-[var(--ok)] rounded-[2px]">
                       LATEST
                     </span>
                   )}
-                  <span className="text-sm text-gray-500 dark:text-gray-400">
+                  <span className="text-sm text-[var(--ink-muted)]">
                     {release.date}
                   </span>
                 </div>
                 {isLatest ? (
                   <>
-                    <p className="text-sm font-semibold text-gray-800 dark:text-gray-200 mb-3">
+                    <p className="text-sm font-semibold text-[var(--ink)] mb-3">
                       {release.changes[0]}
                     </p>
-                    <ul className="text-sm text-gray-700 dark:text-gray-300 space-y-1 ml-4 list-disc">
+                    <ul className="text-sm text-[var(--ink-secondary)] space-y-1 ml-4 list-disc">
                       {release.changes.slice(1).map((change, i) => (
                         <li key={i}>{change}</li>
                       ))}
                     </ul>
                   </>
                 ) : (
-                  <p className="text-sm text-gray-600 dark:text-gray-300">
+                  <p className="text-sm text-[var(--ink-secondary)]">
                     {release.changes[0]}
                   </p>
                 )}
@@ -3008,13 +3024,13 @@ await Init({
           })}
         </div>
 
-        <div className="mt-8 bg-blue-50 dark:bg-blue-900/20 border-l-4 border-blue-600 dark:border-blue-500 p-4 rounded">
-          <p className="text-sm text-gray-700 dark:text-gray-300">
-            <strong>📖 Full Changelog:</strong> For complete release notes and
+        <div className="mt-8 bg-[var(--recessed)] border-l-2 border-[var(--border-strong)] p-4 rounded-[2px]">
+          <p className="text-sm text-[var(--ink-secondary)]">
+            <strong>Full Changelog:</strong> For complete release notes and
             detailed changes, visit the{" "}
             <a
               href="/changelog"
-              className="text-blue-600 dark:text-blue-400 hover:underline font-semibold"
+              className="text-[var(--accent)] hover:underline font-semibold"
             >
               dedicated Changelog page
             </a>

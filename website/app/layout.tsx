@@ -1,22 +1,32 @@
 import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
+import "@fontsource/archivo/600.css";
+import "@fontsource/archivo/700.css";
+import "@fontsource/archivo/800.css";
+import "@fontsource/ibm-plex-sans/400.css";
+import "@fontsource/ibm-plex-sans/500.css";
+import "@fontsource/ibm-plex-sans/600.css";
+import "@fontsource/ibm-plex-sans/700.css";
+import "@fontsource/ibm-plex-mono/400.css";
+import "@fontsource/ibm-plex-mono/500.css";
+import "@fontsource/ibm-plex-mono/600.css";
 import "./globals.css";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import ThemeProvider from "@/components/ThemeProvider";
 
-const inter = Inter({ subsets: ["latin"] });
-
 export const viewport: Viewport = {
-  themeColor: "#020817",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#F5F3EE" },
+    { media: "(prefers-color-scheme: dark)", color: "#111110" },
+  ],
 };
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://openapi-sync.com"),
   title:
-    "OpenAPI Sync - Automate API Documentation, Types, Clients & Validation",
+    "OpenAPI Sync — Compile OpenAPI Specs into Typed Clients, Schemas & Lockfiles",
   description:
-    "A powerful developer tool that automates TypeScript type generation, fully-typed API clients (Fetch, Axios, React Query, SWR, RTK Query), runtime validation schemas (Zod, Yup, Joi), endpoint definitions, and comprehensive documentation from your OpenAPI specifications. Now with v6.6.2 spec pinning, lockfile snapshots, breaking-change diffing, extensible ApiClient, and agent-friendly workflows.",
+    "Compile OpenAPI 3.0, 3.1, and Swagger 2.0 specifications into TypeScript types, six typed API clients (Fetch, Next.js Fetch, Axios, React Query, SWR, RTK Query), runtime validation schemas (Zod, Yup, Joi), Python dataclasses, deterministic SHA-256 lockfiles, breaking-change CI diffing, and an 11-tool MCP server.",
   keywords: [
     "openapi",
     "swagger",
@@ -28,6 +38,7 @@ export const metadata: Metadata = {
     "documentation",
     "api client",
     "fetch",
+    "next-fetch",
     "axios",
     "react-query",
     "swr",
@@ -40,15 +51,24 @@ export const metadata: Metadata = {
     "zod",
     "yup",
     "joi",
+    "mcp",
+    "openapi diff",
   ],
   icons: {
-    icon: "/favicon.png",
-    apple: "/favicon.png",
+    icon: [
+      { url: "/favicon.svg", type: "image/svg+xml" },
+      { url: "/favicon.png", type: "image/png", sizes: "512x512" },
+      { url: "/favicon.ico", sizes: "any" },
+    ],
+    shortcut: "/favicon.ico",
+    apple: [
+      { url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
+    ],
   },
   openGraph: {
-    title: "OpenAPI Sync - Automate Types, Clients & Validation",
+    title: "OpenAPI Sync — Specification-Driven Codegen & Contract Guardrails",
     description:
-      "A powerful developer tool that automates TypeScript types, fully-typed API clients (Fetch, Axios, React Query, SWR, RTK Query), and runtime validation schemas from your OpenAPI specs.",
+      "Compile OpenAPI specifications into TypeScript types, six typed API clients, runtime validation schemas, Python dataclasses, SHA-256 lockfiles, and an 11-tool MCP server.",
     url: "https://openapi-sync.com",
     siteName: "OpenAPI Sync",
     images: [
@@ -56,7 +76,7 @@ export const metadata: Metadata = {
         url: "/og-image.png",
         width: 1200,
         height: 630,
-        alt: "OpenAPI Sync - Automate Types, Clients & Validation",
+        alt: "OpenAPI Sync — Specification-Driven Codegen",
       },
     ],
     locale: "en_US",
@@ -64,9 +84,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "OpenAPI Sync - Automate Types, Clients & Validation",
+    title: "OpenAPI Sync — Specification-Driven Codegen & Contract Guardrails",
     description:
-      "Automate TypeScript types, fully-typed clients, and runtime validation schemas from your OpenAPI specifications.",
+      "Compile OpenAPI specs into TypeScript types, six typed clients, runtime validators, SHA-256 lockfiles, and an 11-tool MCP server.",
     images: ["/og-image.png"],
   },
 };
@@ -78,7 +98,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className={inter.className}>
+      <body className="font-sans antialiased bg-[var(--bg)] text-[var(--ink)] selection:bg-[var(--accent)] selection:text-[#FDFCF9]">
         <ThemeProvider>
           <Navbar />
           <main>{children}</main>

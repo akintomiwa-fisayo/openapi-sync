@@ -1,129 +1,181 @@
 import Link from "next/link";
-import { FiGithub, FiTwitter, FiMail } from "react-icons/fi";
+import { FiGithub, FiArrowUpRight } from "react-icons/fi";
+import BrandMark from "./BrandMark";
 import routes from "@/lib/routes";
+import versionsData from "@/lib/changelog-data.json";
 
 export default function Footer() {
   return (
-    <footer className="bg-gray-900 dark:bg-black text-gray-300 dark:text-gray-400">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
-          {/* About */}
-          <div className="col-span-1 md:col-span-2">
-            <div className="flex items-center space-x-2 mb-4">
-              <div className="w-8 h-8 bg-gradient-to-br from-red-600 to-rose-500 rounded-lg flex items-center justify-center">
-                <span className="text-white font-bold text-lg">O</span>
-              </div>
-              <span className="font-bold text-xl text-white dark:text-gray-100">
-                OpenAPI Sync
+    <footer className="border-t border-[var(--border-strong)] bg-[var(--bg)] text-[var(--ink-secondary)]">
+      <div className="mx-auto max-w-[1360px] px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
+        <div className="grid grid-cols-1 gap-10 md:grid-cols-12">
+          {/* Brand Summary */}
+          <div className="md:col-span-5">
+            <div className="mb-4 flex items-center gap-2.5 text-[var(--ink)]">
+              <BrandMark className="h-6 w-6" />
+              <span className="font-mono text-sm font-semibold tracking-tight">
+                openapi-sync
+              </span>
+              <span className="rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--ink-muted)]">
+                v{versionsData[0].version}
               </span>
             </div>
-            <p className="text-gray-400 dark:text-gray-500 mb-4 max-w-md">
-              Automate TypeScript types, fully-typed API clients (Fetch, Axios,
-              React Query, SWR, RTK Query), validation schemas (Zod/Yup/Joi),
-              and comprehensive documentation from your OpenAPI specifications.
-              Now with v6.6.2 spec pinning, breaking-change diffing, extensible ApiClient, and agent-friendly workflows.
+            <p className="max-w-md text-sm leading-relaxed text-[var(--ink-secondary)]">
+              Specification-driven codegen for OpenAPI 3.0, 3.1, and Swagger 2.0.
+              Generates TypeScript types, six typed clients, runtime validators,
+              Python dataclasses, deterministic SHA-256 lockfiles, and an
+              11-tool MCP server.
             </p>
-            <div className="flex space-x-4">
+            <div className="mt-6 flex flex-wrap gap-2.5">
               <a
                 href="https://github.com/akintomiwa-fisayo/openapi-sync"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-gray-400 hover:text-white transition-colors"
+                className="inline-flex items-center gap-1.5 rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-1.5 font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--ink)] transition-colors hover:bg-[var(--ink)] hover:text-[var(--bg)]"
               >
-                <FiGithub className="text-2xl" />
+                <FiGithub className="h-3.5 w-3.5" />
+                <span>GitHub</span>
               </a>
-              {/* <a
-                href="https://twitter.com"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-gray-400 hover:text-white transition-colors"
-              >
-                <FiTwitter className="text-2xl" />
-              </a>
-              <a
-                href="mailto:support@openapi-sync.dev"
-                className="text-gray-400 hover:text-white transition-colors"
-              >
-                <FiMail className="text-2xl" />
-              </a> */}
-              {/* Donate button */}
               <a
                 href="https://github.com/sponsors/akintomiwa-fisayo"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="ml-2 inline-flex items-center px-3 py-1 rounded-md bg-red-600 hover:bg-red-700 text-white text-sm font-medium transition-colors"
-                aria-label="Donate to OpenAPI Sync"
+                className="inline-flex items-center gap-1 rounded-[2px] border border-[var(--accent)] bg-[var(--accent)] px-3 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-[#FDFCF9] transition-colors hover:bg-[var(--accent-hover)]"
               >
-                Donate
+                <span>Sponsor</span>
+                <FiArrowUpRight className="h-3.5 w-3.5" />
               </a>
             </div>
           </div>
 
-          {/* Quick Links */}
-          <div>
-            <h3 className="text-white dark:text-gray-200 font-semibold mb-4">
-              Quick Links
+          {/* Link Columns */}
+          <div className="md:col-span-2 md:col-start-7">
+            <h3 className="mb-4 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--ink-muted)]">
+              Overview
             </h3>
-            <ul className="space-y-2">
+            <ul className="space-y-2.5 text-sm">
               <li>
                 <Link
-                  href={"/#features"}
-                  className="text-gray-400 hover:text-white transition-colors"
+                  href="/#features"
+                  className="transition-colors hover:text-[var(--accent)]"
                 >
-                  Features
+                  Architecture
                 </Link>
               </li>
               <li>
                 <Link
-                  href={"/#installation"}
-                  className="text-gray-400 hover:text-white transition-colors"
+                  href="/#contract-guard"
+                  className="transition-colors hover:text-[var(--accent)]"
                 >
-                  Installation
+                  Contract CI &amp; MCP
                 </Link>
               </li>
               <li>
                 <Link
-                  href={"/#examples"}
-                  className="text-gray-400 hover:text-white transition-colors"
+                  href="/#installation"
+                  className="transition-colors hover:text-[var(--accent)]"
                 >
-                  Examples
+                  Install &amp; Presets
                 </Link>
               </li>
               <li>
                 <Link
-                  href={routes.docs().url}
-                  className="text-gray-400 hover:text-white transition-colors"
+                  href="/#quick-start"
+                  className="transition-colors hover:text-[var(--accent)]"
                 >
-                  Documentation
+                  Quick Start
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/#examples"
+                  className="transition-colors hover:text-[var(--accent)]"
+                >
+                  Recipes
                 </Link>
               </li>
             </ul>
           </div>
 
-          {/* Resources */}
-          <div>
-            <h3 className="text-white dark:text-gray-200 font-semibold mb-4">
-              Resources
+          <div className="md:col-span-2">
+            <h3 className="mb-4 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--ink-muted)]">
+              Documentation
             </h3>
-            <ul className="space-y-2">
+            <ul className="space-y-2.5 text-sm">
+              <li>
+                <Link
+                  href={routes.docs().url}
+                  className="transition-colors hover:text-[var(--accent)]"
+                >
+                  Reference Docs
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href={`${routes.docs().url}#presets`}
+                  className="transition-colors hover:text-[var(--accent)]"
+                >
+                  Framework Presets
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href={`${routes.docs().url}#ci-pinning`}
+                  className="transition-colors hover:text-[var(--accent)]"
+                >
+                  CI Spec Pinning
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href={`${routes.docs().url}#mcp-integration`}
+                  className="transition-colors hover:text-[var(--accent)]"
+                >
+                  MCP Server Guide
+                </Link>
+              </li>
               <li>
                 <a
-                  href="https://github.com/akintomiwa-fisayo/openapi-sync"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-gray-400 hover:text-white transition-colors"
+                  href="/llms.txt"
+                  className="font-mono text-xs transition-colors hover:text-[var(--accent)]"
                 >
-                  GitHub
+                  llms.txt ↗
                 </a>
+              </li>
+            </ul>
+          </div>
+
+          <div className="md:col-span-2">
+            <h3 className="mb-4 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--ink-muted)]">
+              Project
+            </h3>
+            <ul className="space-y-2.5 text-sm">
+              <li>
+                <Link
+                  href={routes.changelog().url}
+                  className="transition-colors hover:text-[var(--accent)]"
+                >
+                  Changelog
+                </Link>
               </li>
               <li>
                 <a
                   href="https://www.npmjs.com/package/openapi-sync"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-gray-400 hover:text-white transition-colors"
+                  className="transition-colors hover:text-[var(--accent)]"
                 >
-                  NPM Package
+                  npm: openapi-sync
+                </a>
+              </li>
+              <li>
+                <a
+                  href="https://www.npmjs.com/package/openapi-sync-mcp"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="transition-colors hover:text-[var(--accent)]"
+                >
+                  npm: openapi-sync-mcp
                 </a>
               </li>
               <li>
@@ -131,38 +183,21 @@ export default function Footer() {
                   href="https://github.com/akintomiwa-fisayo/openapi-sync/issues"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-gray-400 hover:text-white transition-colors"
+                  className="transition-colors hover:text-[var(--accent)]"
                 >
-                  Report Issue
+                  Issue Tracker
                 </a>
-              </li>
-              <li>
-                <a
-                  href="https://github.com/sponsors/akintomiwa-fisayo"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-gray-400 hover:text-white transition-colors"
-                >
-                  Donate
-                </a>
-              </li>
-              <li>
-                <Link
-                  href={routes.changelog().url}
-                  className="text-gray-400 hover:text-white transition-colors"
-                >
-                  Changelog
-                </Link>
               </li>
             </ul>
           </div>
         </div>
 
-        <div className="border-t border-gray-800 dark:border-gray-900 mt-8 pt-8 text-center text-gray-400 dark:text-gray-500">
+        <div className="mt-12 flex flex-col items-start justify-between gap-3 border-t border-[var(--border)] pt-6 font-mono text-xs text-[var(--ink-muted)] sm:flex-row sm:items-center">
           <p>
-            &copy; {new Date().getFullYear()} OpenAPI Sync. Licensed under ISC
-            License.
+            © {new Date().getFullYear()} OpenAPI Sync · ISC License · Built by
+            P-Technologies
           </p>
+          <span>RELEASE v{versionsData[0].version}</span>
         </div>
       </div>
     </footer>
