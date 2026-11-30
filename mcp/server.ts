@@ -76,7 +76,9 @@ import {
   ReadGeneratedType,
   Doctor,
   Purge,
+  DiffSpecs,
   tryLoadConfig,
+  findConfigFile,
   extractCliAuthFromArgv,
   resolveClientConfigForApi,
   buildConfigFromCli,
@@ -92,10 +94,8 @@ import fs from "fs";
 // ─────────────────────────────────────────────────────────────────────────────
 const log = (...args: any[]) => process.stderr.write(args.join(" ") + "\n");
 
-const cwd = process.cwd();
-
 // ─────────────────────────────────────────────────────────────────────────────
-let packageVersion = "6.6.1";
+let packageVersion = "6.6.2";
 try {
   const candidates: string[] = [];
   if (process.argv && process.argv[1]) {
@@ -121,7 +121,7 @@ try {
 const cliArgs = process.argv.slice(2);
 if (cliArgs.includes("--help") || cliArgs.includes("-h")) {
   process.stdout.write(
-    `openapi-sync MCP Server\n\nUsage: npx openapi-sync-mcp\n\nRuns an MCP server over stdio for AI agent workflows.\n\nAvailable tools:\n  openapi_sync_init                 Create openapi.sync config (non-interactive, with auth)\n  openapi_sync_validate             Validate config and specs without writing files\n  openapi_sync_doctor               Run diagnostic health checks\n  openapi_sync_list_endpoints       List endpoints from configured specs\n  openapi_sync_get_endpoint_details Get full endpoint details by operationId or name\n  openapi_sync_read_generated_type  Read generated TypeScript interface or type\n  openapi_sync_sync                 Run full sync (types, endpoints, schemas)\n  openapi_sync_generate_client      Generate typed client (fetch, axios, react-query, swr, rtk-query, next-fetch)\n  openapi_sync_read_config          Read current openapi.sync config file\n  openapi_sync_purge                Purge stale generated files (supports dryRun and yes)\n`,
+    `openapi-sync MCP Server\n\nUsage: npx openapi-sync-mcp\n\nRuns an MCP server over stdio for AI agent workflows.\n\nAvailable tools:\n  openapi_sync_init                 Create openapi.sync config (non-interactive, with auth)\n  openapi_sync_validate             Validate config and specs without writing files\n  openapi_sync_diff                 Diff specs against snapshots and detect breaking changes\n  openapi_sync_doctor               Run diagnostic health checks\n  openapi_sync_list_endpoints       List endpoints from configured specs\n  openapi_sync_get_endpoint_details Get full endpoint details by operationId or name\n  openapi_sync_read_generated_type  Read generated TypeScript interface or type\n  openapi_sync_sync                 Run full sync (types, endpoints, schemas)\n  openapi_sync_generate_client      Generate typed client (fetch, axios, react-query, swr, rtk-query, next-fetch)\n  openapi_sync_read_config          Read current openapi.sync config file\n  openapi_sync_purge                Purge stale generated files (supports dryRun and yes)\n`,
   );
   process.exit(0);
 }
@@ -265,15 +265,36 @@ server.tool(
   "openapi_sync_validate",
   "Validate the openapi-sync config file and all configured API specs without " +
     "writing any files to disk. Use this as a pre-flight check before syncing. " +
-    "Returns a structured result with per-API validity and endpoint counts.",
+    "Supports frozen lockfile verification, snapshot validation, and breaking-change gating.",
   {
+    frozen: z
+      .boolean()
+      .optional()
+      .describe("Fail if any spec does not match .openapi-sync/lock.json."),
+    useSnapshot: z
+      .boolean()
+      .optional()
+      .describe("Validate against committed .openapi-sync/snapshots/<api>.json."),
+    failOnBreaking: z
+      .boolean()
+      .optional()
+      .describe("Fail if breaking changes are detected compared to stored snapshot."),
     ...cliConfigOverridesZodSchema,
   },
   async (params) => {
     log("[openapi-sync-mcp] Running validate...");
     try {
       const { cliArgs, auth } = buildCliArgsAndAuth(params);
-      const result = await ValidateConfig({ silent: true, auth, cliArgs });
+      const result = await ValidateConfig({
+        silent: true,
+        auth,
+        cliArgs,
+        frozen: params.frozen,
+        useSnapshot: params.useSnapshot,
+        failOnBreaking: params.failOnBreaking,
+      });
+      const isGatedFailure =
+        !result.valid && Boolean(params.frozen || params.failOnBreaking);
       return {
         content: [
           {
@@ -281,6 +302,7 @@ server.tool(
             text: JSON.stringify(result, null, 2),
           },
         ],
+        ...(isGatedFailure ? { isError: true } : {}),
       };
     } catch (err: any) {
       return {
@@ -398,6 +420,14 @@ server.tool(
       .enum(["typescript", "json", "javascript"])
       .optional()
       .describe("Config file format to create when preserving config."),
+    frozen: z
+      .boolean()
+      .optional()
+      .describe("Fail without writing files if any spec does not match .openapi-sync/lock.json."),
+    useSnapshot: z
+      .boolean()
+      .optional()
+      .describe("Generate deterministically from committed .openapi-sync/snapshots/<api>.json."),
     ...cliConfigOverridesZodSchema,
   },
   async (params) => {
@@ -410,6 +440,8 @@ server.tool(
         auth,
         cliArgs,
         apiName: params.apiName,
+        frozen: params.frozen,
+        useSnapshot: params.useSnapshot,
       });
 
       if (params.preserve && result && result.success !== false) {
@@ -655,6 +687,14 @@ server.tool(
       .boolean()
       .optional()
       .describe("In dry-run mode, also include full endpoint listing in output."),
+    frozen: z
+      .boolean()
+      .optional()
+      .describe("Fail without writing files if any spec does not match .openapi-sync/lock.json."),
+    useSnapshot: z
+      .boolean()
+      .optional()
+      .describe("Generate client from committed .openapi-sync/snapshots/<api>.json."),
     ...cliConfigOverridesZodSchema,
   },
   async (params) => {
@@ -665,7 +705,13 @@ server.tool(
       const effectiveBaseURL = params.baseURL ?? params.baseUrl;
 
       if (params.dryRun) {
-        const validation = await ValidateConfig({ silent: true, auth, cliArgs });
+        const validation = await ValidateConfig({
+          silent: true,
+          auth,
+          cliArgs,
+          frozen: params.frozen,
+          useSnapshot: params.useSnapshot,
+        });
         const loaded = tryLoadConfig(undefined, cliArgs);
         const config = loaded?.config || (params.apiUrl || params.apiFile ? {
           folder: params.folder ?? params.outputFolder ?? "",
@@ -747,6 +793,8 @@ server.tool(
         silent: true,
         auth,
         cliArgs,
+        frozen: params.frozen,
+        useSnapshot: params.useSnapshot,
       });
 
       return {
@@ -1034,47 +1082,41 @@ server.tool(
   {},
   async () => {
     log("[openapi-sync-mcp] Reading config...");
-    const configFiles = [
-      path.join(cwd, "openapi.sync.ts"),
-      path.join(cwd, "openapi.sync.js"),
-      path.join(cwd, "openapi.sync.json"),
-    ];
+    const { foundPath, searched: configFiles } = findConfigFile(process.cwd());
 
-    for (const filePath of configFiles) {
-      if (fs.existsSync(filePath)) {
-        try {
-          const content = fs.readFileSync(filePath, "utf-8");
-          return {
-            content: [
-              {
-                type: "text",
-                text: JSON.stringify(
-                  {
-                    found: true,
-                    file: path.basename(filePath),
-                    path: filePath,
-                    content,
-                  },
-                  null,
-                  2,
-                ),
-              },
-            ],
-          };
-        } catch (err: any) {
-          return {
-            content: [
-              {
-                type: "text",
-                text: JSON.stringify({
-                  found: false,
-                  error: `Could not read ${filePath}: ${err.message}`,
-                }),
-              },
-            ],
-            isError: true,
-          };
-        }
+    if (foundPath) {
+      try {
+        const content = fs.readFileSync(foundPath, "utf-8");
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(
+                {
+                  found: true,
+                  file: path.basename(foundPath),
+                  path: foundPath,
+                  content,
+                },
+                null,
+                2,
+              ),
+            },
+          ],
+        };
+      } catch (err: any) {
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify({
+                found: false,
+                error: `Could not read ${foundPath}: ${err.message}`,
+              }),
+            },
+          ],
+          isError: true,
+        };
       }
     }
 
@@ -1092,6 +1134,73 @@ server.tool(
         },
       ],
     };
+  },
+);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Tool: openapi_sync_diff
+// ─────────────────────────────────────────────────────────────────────────────
+
+server.tool(
+  "openapi_sync_diff",
+  "Compare configured OpenAPI specs against their locked .openapi-sync/snapshots/<api>.json " +
+    "baseline (or explicit from/to paths/URLs) and classify breaking vs non-breaking contract changes.",
+  {
+    from: z
+      .string()
+      .optional()
+      .describe("Optional baseline OpenAPI spec path or URL (defaults to .openapi-sync/snapshots/<api>.json)."),
+    to: z
+      .string()
+      .optional()
+      .describe("Optional target OpenAPI spec path or URL (defaults to configured spec source)."),
+    failOnBreaking: z
+      .boolean()
+      .optional()
+      .default(false)
+      .describe("Return success: false when breaking contract changes are detected."),
+    ...cliConfigOverridesZodSchema,
+  },
+  async (params) => {
+    log("[openapi-sync-mcp] Diffing OpenAPI specifications...");
+    try {
+      const { cliArgs, auth } = buildCliArgsAndAuth(params);
+      const result = await DiffSpecs({
+        apiName: params.apiName,
+        from: params.from,
+        to: params.to,
+        failOnBreaking: params.failOnBreaking,
+        silent: true,
+        auth,
+        cliArgs,
+      });
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(result, null, 2),
+          },
+        ],
+        isError: !result.success,
+      };
+    } catch (err: any) {
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify({
+              success: false,
+              hasBreakingChanges: false,
+              totalBreaking: 0,
+              totalNonBreaking: 0,
+              apis: {},
+              errors: [err.message],
+            }),
+          },
+        ],
+        isError: true,
+      };
+    }
   },
 );
 

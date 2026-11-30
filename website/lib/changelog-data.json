@@ -1,5 +1,17 @@
 [
   {
+    "version": "6.6.2",
+    "date": "2026-11-30",
+    "type": "patch",
+    "changes": [
+      "add OpenAPI spec lockfile (.openapi-sync/lock.json) and key-order-preserving spec snapshots (.openapi-sync/snapshots/<api>.json) with canonical SHA-256 and info.version tracking",
+      "support explicit per-API version and sha256 pins in openapi.sync config along with --frozen (--check-lock) and --use-snapshot CLI flags across sync, validate, and generate-client for deterministic, review-gated CI builds",
+      "add breaking-change detection via `openapi-sync diff` (--from, --to, --fail-on-breaking), `validate --fail-on-breaking`, programmatic `DiffSpecs` / `diffOpenApiSpecs`, and the `openapi_sync_diff` MCP tool",
+      "add spec pinning and lockfile checks to `openapi-sync doctor` and typed errors (`SpecPinMismatchError`, `SpecLockNotFoundError`, `BreakingSpecChangeError`)",
+      "stop `openapi-sync init` from modifying `.gitignore` and remove redundant duplicate client generation during manual interactive setup"
+    ]
+  },
+  {
     "version": "6.6.1",
     "date": "2026-11-15",
     "type": "patch",

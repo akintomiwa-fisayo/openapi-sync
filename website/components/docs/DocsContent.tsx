@@ -2536,10 +2536,10 @@ import "openapi-sync/mcp";`} language="typescript" />
 
         {/* Tools Reference */}
         <h3 className="text-2xl font-semibold text-gray-900 dark:text-white mb-3 mt-10">
-          All 10 Available MCP Tools
+          All 11 Available MCP Tools
         </h3>
         <p className="text-gray-600 dark:text-gray-300 mb-4">
-          When connected, your AI assistant receives immediate access to these 10 structured tools:
+          When connected, your AI assistant receives immediate access to these 11 structured tools:
         </p>
         <div className="overflow-x-auto mb-10">
           <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700 border border-gray-200 dark:border-gray-700 rounded-lg">
@@ -2557,13 +2557,14 @@ import "openapi-sync/mcp";`} language="typescript" />
               {[
                 ["openapi_sync_read_config", "Read and parse current openapi.sync configuration without executing sync"],
                 ["openapi_sync_init", "Create a new config file non-interactively with auth, preset, and runSync flags"],
-                ["openapi_sync_validate", "Validate config and specs without writing files (supports auth and overrides)"],
-                ["openapi_sync_doctor", "Run diagnostic health checks on config, specs, peer dependencies, and permissions"],
+                ["openapi_sync_validate", "Validate config and specs without writing files (supports frozen, useSnapshot, failOnBreaking, auth, overrides)"],
+                ["openapi_sync_diff", "Compare specs against locked snapshots (or from/to) and classify breaking vs non-breaking changes"],
+                ["openapi_sync_doctor", "Run diagnostic health checks on config, specs, lockfile pinning, peer dependencies, and permissions"],
                 ["openapi_sync_list_endpoints", "List discovered endpoints with tags, pagination, path filtering, and cache reuse"],
                 ["openapi_sync_get_endpoint_details", "Inspect full parameters, request bodies, and response types by operationId or name"],
                 ["openapi_sync_read_generated_type", "Read the exact generated TypeScript interface or type declaration (supports pagination)"],
-                ["openapi_sync_sync", "Execute full synchronization — generates TypeScript types, endpoints, and validation schemas"],
-                ["openapi_sync_generate_client", "Generate typed client (fetch, next-fetch, axios, react-query, swr, rtk-query)"],
+                ["openapi_sync_sync", "Execute full synchronization — generates TypeScript types, endpoints, and validation schemas (supports frozen, useSnapshot)"],
+                ["openapi_sync_generate_client", "Generate typed client (fetch, next-fetch, axios, react-query, swr, rtk-query; supports frozen, useSnapshot)"],
                 ["openapi_sync_purge", "Detect and purge stale generated files from previous API specs (supports dryRun and yes)"],
               ].map(([tool, desc]) => (
                 <tr key={tool} className="hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors">
@@ -2724,6 +2725,31 @@ import "openapi-sync/mcp";`} language="typescript" />
         </div>
       </section>
 
+      {/* CI Spec Pinning & Breaking-Change Checks */}
+      <section id="ci-pinning" className="mb-16">
+        <h2 className="text-3xl font-bold text-gray-900 dark:text-white mb-4">
+          CI Spec Pinning &amp; Breaking-Change Checks
+        </h2>
+        <p className="text-gray-600 dark:text-gray-300 mb-4">
+          Generating client code directly from a floating <code>latest</code> OpenAPI URL during production builds can silently alter your TypeScript types or Zod/Yup/Joi validation schemas without a backend contract review.
+        </p>
+        <p className="text-gray-600 dark:text-gray-300 mb-4">
+          <strong>Recommended CI/PR workflow:</strong> Commit your generated client files along with <code>.openapi-sync/lock.json</code> and <code>.openapi-sync/snapshots/</code>, run <code>npx openapi-sync</code> inside dedicated PRs so diffs are reviewed before merge, and gate CI builds with <code>--frozen</code>, <code>--use-snapshot</code>, and <code>diff --fail-on-breaking</code>.
+        </p>
+        <CodeBlock
+          code={`# Verify remote specs still match the committed lockfile
+npx openapi-sync validate --frozen --json
+npx openapi-sync --frozen
+
+# Build deterministically from the committed snapshot without hitting live URLs
+npx openapi-sync --use-snapshot
+
+# Fail CI if breaking OpenAPI contract changes are detected
+npx openapi-sync diff --fail-on-breaking`}
+          language="bash"
+        />
+      </section>
+
       {/* Error Code Reference */}
       <section id="error-codes" className="mb-16">
         <h2 className="text-3xl font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-3">
@@ -2758,6 +2784,9 @@ import "openapi-sync/mcp";`} language="typescript" />
                 ["SPEC_PARSE_FAILED", "SpecParseError", "Specification is not a valid OpenAPI 3.x or Swagger 2.0 document. Verify syntax with Swagger Editor."],
                 ["GENERATION_FAILED", "GenerationError", "Failed to write generated files to disk. Ensure the destination directory has write permissions."],
                 ["UNKNOWN_API", "UnknownApiError", "Target API specified via `--api <name>` was not found in your configuration file."],
+                ["SPEC_PIN_MISMATCH", "SpecPinMismatchError", "Fetched spec differs from pinned `version`, `sha256`, or `.openapi-sync/lock.json`. Run `npx openapi-sync diff` to inspect changes."],
+                ["SPEC_LOCK_MISSING", "SpecLockNotFoundError", "Missing lock entry or snapshot for `--frozen` / `--use-snapshot`. Run `npx openapi-sync` locally and commit `.openapi-sync/lock.json`."],
+                ["BREAKING_SPEC_CHANGE", "BreakingSpecChangeError", "Breaking API contract change detected under `--fail-on-breaking`."],
               ].map(([code, cls, desc]) => (
                 <tr key={code} className="hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors">
                   <td className="px-4 py-3 text-sm font-mono text-red-600 dark:text-red-400 font-semibold">{code}</td>

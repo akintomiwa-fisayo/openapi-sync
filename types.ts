@@ -474,6 +474,10 @@ export type IApiSource =
 			url: string;
 			/** Authentication for fetching this spec (only used for URLs, not local files) */
 			auth?: ISpecAuth;
+			/** Pin an expected spec info.version to verify during sync, validate, and doctor */
+			version?: string;
+			/** Pin an expected canonical SHA-256 hex digest of the spec */
+			sha256?: string;
 	  };
 /**
  * Named presets providing sensible, pre-configured defaults for popular
@@ -766,6 +770,10 @@ export type SyncResult = {
 	 * These are candidates for deletion via `npx openapi-sync purge`.
 	 */
 	stalePaths?: string[];
+	/**
+	 * Resolved sync execution mode (`"live"`, `"frozen"`, or `"snapshot"`).
+	 */
+	syncMode?: "live" | "frozen" | "snapshot";
 };
 
 /**
@@ -803,6 +811,14 @@ export type ValidationResult = {
 			url?: string;
 			/** Actionable recovery instructions */
 			recovery?: string;
+			/** OpenAPI info.version reported by the spec */
+			specVersion?: string;
+			/** Canonical SHA-256 hash of the parsed spec */
+			sha256?: string;
+			/** Lock verification status relative to .openapi-sync/lock.json */
+			lockStatus?: "matched" | "drifted" | "unlocked";
+			/** Number of breaking changes compared to stored snapshot (when checked) */
+			breakingChanges?: number;
 		}
 	>;
 	/** Config-level errors (missing fields, bad types, etc.) */
@@ -879,5 +895,107 @@ export type PurgeResult = {
 	errors: string[];
 	/** Human-readable status message */
 	message?: string;
+};
+
+/**
+ * Single API entry persisted in `.openapi-sync/lock.json`.
+ * @public
+ */
+export type SpecLockEntry = {
+	/** OpenAPI `info.version` value at the time of sync */
+	specVersion?: string;
+	/** OpenAPI or Swagger specification format version (e.g. "3.0.0") */
+	openapiVersion?: string;
+	/** OpenAPI `info.title` */
+	title?: string;
+	/** Deterministic SHA-256 hex digest of the canonicalized parsed spec */
+	sha256: string;
+	/** Configured spec source (URL with userinfo stripped, or relative path) */
+	source: string;
+	/** Relative path to the stored JSON snapshot (e.g. ".openapi-sync/snapshots/petstore.json") */
+	snapshotPath?: string;
+	/** Total number of operations (HTTP methods) in the spec */
+	operationCount: number;
+	/** ISO-8601 timestamp when this lock entry was recorded */
+	syncedAt: string;
+};
+
+/**
+ * Lockfile schema stored at `.openapi-sync/lock.json`.
+ * @public
+ */
+export type SpecLockFile = {
+	lockfileVersion: 1;
+	apis: Record<string, SpecLockEntry>;
+};
+
+/**
+ * Severity classification for a change detected between two OpenAPI specs.
+ * @public
+ */
+export type SpecChangeSeverity = "breaking" | "non-breaking";
+
+/**
+ * Individual contract change detected by {@link DiffSpecs}.
+ * @public
+ */
+export type SpecChangeItem = {
+	severity: SpecChangeSeverity;
+	code: string;
+	path?: string;
+	method?: string;
+	location?: string;
+	message: string;
+	before?: unknown;
+	after?: unknown;
+};
+
+/**
+ * Per-API diff report returned by {@link DiffSpecs}.
+ * @public
+ */
+export type ApiDiffReport = {
+	apiName: string;
+	hasBaseline: boolean;
+	baselineSource?: string;
+	targetSource?: string;
+	fromVersion?: string;
+	toVersion?: string;
+	fromSha256?: string;
+	toSha256?: string;
+	identical: boolean;
+	breakingCount: number;
+	nonBreakingCount: number;
+	changes: SpecChangeItem[];
+	error?: string;
+	code?: string;
+};
+
+/**
+ * Options for {@link DiffSpecs}.
+ * @public
+ */
+export type DiffSpecsOptions = {
+	apiName?: string;
+	from?: string;
+	to?: string;
+	failOnBreaking?: boolean;
+	silent?: boolean;
+	auth?: ISpecAuth;
+	config?: IConfig;
+	cliArgs?: Record<string, any>;
+};
+
+/**
+ * Structured result returned by {@link DiffSpecs} / `openapi-sync diff`.
+ * @public
+ */
+export type SpecDiffResult = {
+	success: boolean;
+	hasBreakingChanges: boolean;
+	totalBreaking: number;
+	totalNonBreaking: number;
+	apis: Record<string, ApiDiffReport>;
+	errors: string[];
 };
 

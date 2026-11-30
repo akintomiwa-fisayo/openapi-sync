@@ -7,8 +7,7 @@ import { ConfigNotFoundError, ConfigParseError } from "../errors";
 import { applyPreset } from "./presets";
 import { loadProjectEnvironment } from "./spec-auth";
 import { buildConfigFromCli } from "./cli-config";
-
-const rootUsingCwd = process.cwd();
+import { findConfigFile } from "./state-machine";
 
 export interface LoadedConfigResult {
   config: IConfig | null;
@@ -90,18 +89,7 @@ export const tryLoadConfig = (
 ): LoadedConfigResult => {
   const cwd = customCwd || process.cwd();
   loadProjectEnvironment(cwd);
-  const jsConfigPath = path.join(cwd, "openapi.sync.js");
-  const tsConfigPath = path.join(cwd, "openapi.sync.ts");
-  const jsonConfigPath = path.join(cwd, "openapi.sync.json");
-  const configPaths = [jsConfigPath, tsConfigPath, jsonConfigPath];
-
-  let foundPath: string | undefined;
-  for (const cp of configPaths) {
-    if (fs.existsSync(cp)) {
-      foundPath = cp;
-      break;
-    }
-  }
+  const { foundPath } = findConfigFile(cwd);
 
   let baseConfig: IConfig | null = null;
 

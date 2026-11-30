@@ -1,7 +1,9 @@
 import fs from "fs";
 import path from "path";
 
-const MANIFEST_PATH = path.join(process.cwd(), ".openapi-sync", "manifest.json");
+export function getManifestPath(cwd: string = process.cwd()): string {
+  return path.join(cwd, ".openapi-sync", "manifest.json");
+}
 
 export type ManifestData = Record<string, any> & {
   clients?: Record<string, string[]>;
@@ -11,21 +13,23 @@ export type ManifestData = Record<string, any> & {
 };
 
 /** Load the current manifest from disk. Returns {} if not found. */
-export function loadManifest(): ManifestData {
+export function loadManifest(cwd: string = process.cwd()): ManifestData {
+  const manifestPath = getManifestPath(cwd);
   try {
-    if (fs.existsSync(MANIFEST_PATH)) {
-      return JSON.parse(fs.readFileSync(MANIFEST_PATH, "utf-8"));
+    if (fs.existsSync(manifestPath)) {
+      return JSON.parse(fs.readFileSync(manifestPath, "utf-8"));
     }
   } catch (_) {}
   return {};
 }
 
 /** Save updated manifest to disk. */
-export function saveManifest(manifest: ManifestData): void {
+export function saveManifest(manifest: ManifestData, cwd: string = process.cwd()): void {
+  const manifestPath = getManifestPath(cwd);
   try {
-    const dir = path.dirname(MANIFEST_PATH);
+    const dir = path.dirname(manifestPath);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(MANIFEST_PATH, JSON.stringify(manifest, null, 2));
+    fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
   } catch (_) {}
 }
 

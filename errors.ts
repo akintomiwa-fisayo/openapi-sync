@@ -263,3 +263,140 @@ export class UnknownApiError extends OpenApiSyncError {
     };
   }
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Contract pinning & diff errors
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Thrown when a fetched or local OpenAPI spec does not match its pinned
+ * version or SHA-256 hash in `.openapi-sync/lock.json` or config.
+ *
+ * @public
+ */
+export class SpecPinMismatchError extends OpenApiSyncError {
+  readonly code = "SPEC_PIN_MISMATCH" as const;
+  readonly api: string;
+  readonly expectedSha256?: string;
+  readonly actualSha256?: string;
+  readonly expectedVersion?: string;
+  readonly actualVersion?: string;
+  readonly recovery: string;
+
+  constructor(options: {
+    api: string;
+    message: string;
+    expectedSha256?: string;
+    actualSha256?: string;
+    expectedVersion?: string;
+    actualVersion?: string;
+    recovery?: string;
+  }) {
+    const recovery =
+      options.recovery ||
+      "Run `npx openapi-sync diff` to inspect contract changes, or run `npx openapi-sync` locally to intentionally update .openapi-sync/lock.json.";
+    super(`${options.message}\nRecovery: ${recovery}`);
+    this.name = "SpecPinMismatchError";
+    this.api = options.api;
+    this.expectedSha256 = options.expectedSha256;
+    this.actualSha256 = options.actualSha256;
+    this.expectedVersion = options.expectedVersion;
+    this.actualVersion = options.actualVersion;
+    this.recovery = recovery;
+  }
+
+  override toJSON() {
+    return {
+      ...super.toJSON(),
+      api: this.api,
+      ...(this.expectedSha256 !== undefined && { expectedSha256: this.expectedSha256 }),
+      ...(this.actualSha256 !== undefined && { actualSha256: this.actualSha256 }),
+      ...(this.expectedVersion !== undefined && { expectedVersion: this.expectedVersion }),
+      ...(this.actualVersion !== undefined && { actualVersion: this.actualVersion }),
+      recovery: this.recovery,
+    };
+  }
+}
+
+/**
+ * Thrown in `--frozen` or `--use-snapshot` mode when no lock entry or
+ * baseline snapshot exists for an API.
+ *
+ * @public
+ */
+export class SpecLockNotFoundError extends OpenApiSyncError {
+  readonly code = "SPEC_LOCK_MISSING" as const;
+  readonly api: string;
+  readonly recovery: string;
+
+  constructor(api: string, message?: string, recovery?: string) {
+    const rec =
+      recovery ||
+      `Run \`npx openapi-sync\` locally to generate .openapi-sync/lock.json and .openapi-sync/snapshots/, then commit them before using --frozen or --use-snapshot.`;
+    super(
+      `${message || `No lock entry found for API "${api}" in .openapi-sync/lock.json.`}\nRecovery: ${rec}`
+    );
+    this.name = "SpecLockNotFoundError";
+    this.api = api;
+    this.recovery = rec;
+  }
+
+  override toJSON() {
+    return {
+      ...super.toJSON(),
+      api: this.api,
+      recovery: this.recovery,
+    };
+  }
+}
+
+/**
+ * Thrown when breaking OpenAPI contract changes are detected in CI check mode.
+ *
+ * @public
+ */
+export class BreakingSpecChangeError extends OpenApiSyncError {
+  readonly code = "BREAKING_SPEC_CHANGE" as const;
+  readonly api: string;
+  readonly breakingCount: number;
+
+  constructor(api: string, breakingCount: number, summary?: string) {
+    super(
+      summary ||
+        `Detected ${breakingCount} breaking OpenAPI contract change(s) for API "${api}".`
+    );
+    this.name = "BreakingSpecChangeError";
+    this.api = api;
+    this.breakingCount = breakingCount;
+  }
+
+  override toJSON() {
+    return {
+      ...super.toJSON(),
+      api: this.api,
+      breakingCount: this.breakingCount,
+    };
+  }
+}
+
+/**
+ * Remove trailing `\nRecovery: ...` embedded inside error messages when callers
+ * surface structured `recovery` / `recommendations` fields separately.
+ */
+export function stripErrorRecovery(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err);
+  const recovery =
+    err &&
+    typeof err === "object" &&
+    "recovery" in err &&
+    typeof (err as any).recovery === "string"
+      ? (err as any).recovery
+      : undefined;
+  if (recovery) {
+    const suffix = `\nRecovery: ${recovery}`;
+    if (raw.endsWith(suffix)) {
+      return raw.slice(0, -suffix.length);
+    }
+  }
+  return raw.replace(/\nRecovery:[\s\S]*$/, "");
+}

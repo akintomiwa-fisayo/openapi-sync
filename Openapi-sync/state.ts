@@ -66,11 +66,12 @@ let state: Record<string, any> = db || {};
  */
 const updateDB = (data: typeof state) => {
   try {
-    const dir = path.dirname(dbPath);
+    const targetPath = getCachePath();
+    const dir = path.dirname(targetPath);
     if (!fs.existsSync(dir)) {
       fs.mkdirSync(dir, { recursive: true });
     }
-    fs.writeFileSync(dbPath, JSON.stringify(data));
+    fs.writeFileSync(targetPath, JSON.stringify(data));
   } catch (_) {
     // Best-effort write
   }

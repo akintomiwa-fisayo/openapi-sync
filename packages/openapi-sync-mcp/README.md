@@ -79,7 +79,7 @@ Edit your Claude Desktop configuration:
 }
 ```
 
-Restart Claude Desktop, and the hammer icon 🔨 will appear with all 10 tools available.
+Restart Claude Desktop, and the hammer icon 🔨 will appear with all 11 tools available.
 
 ---
 
@@ -137,13 +137,14 @@ Add to your global Antigravity configuration (`~/.gemini/config/mcp_config.json`
 
 ---
 
-## Available MCP Tools (10)
+## Available MCP Tools (11)
 
 | Tool | Description |
 | :--- | :--- |
 | `openapi_sync_init` | Create `openapi.sync` config file non-interactively with auth support |
-| `openapi_sync_validate` | Validate config and remote/local specs without writing files |
-| `openapi_sync_doctor` | Run full diagnostic health checks on config, specs, cache, and paths |
+| `openapi_sync_validate` | Validate config and remote/local specs without writing files (supports `frozen`, `useSnapshot`, `failOnBreaking`) |
+| `openapi_sync_diff` | Compare OpenAPI specs against locked snapshots (or `--from`/`--to`) and detect breaking contract changes |
+| `openapi_sync_doctor` | Run full diagnostic health checks on config, specs, lockfile/pins, cache, and paths |
 | `openapi_sync_list_endpoints` | List endpoints filtered by path pattern, tag, method, or API name |
 | `openapi_sync_get_endpoint_details` | Retrieve full parameter, request body, and response types for an operation |
 | `openapi_sync_read_generated_type` | Read specific generated TypeScript type or interface |

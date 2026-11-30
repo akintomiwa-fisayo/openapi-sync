@@ -338,6 +338,35 @@ describe("Interactive Init", () => {
 
       expect(mockFs.writeFileSync).not.toHaveBeenCalled();
     });
+
+    it("should never modify or append to .gitignore even when .gitignore exists and outputFolder is set", async () => {
+      mockFs.existsSync = jest.fn((p: any) => String(p).endsWith(".gitignore"));
+      mockFs.readFileSync = jest.fn().mockReturnValue("node_modules/\ndist/\n");
+      mockFs.appendFileSync = jest.fn();
+
+      mockPrompts.mockResolvedValueOnce({
+        configFormat: "typescript",
+        apiSource: "url",
+        apiUrl: "https://api.example.com/openapi.json",
+        apiName: "myapi",
+        outputFolder: "./src/api",
+        generateClient: false,
+        enableValidation: false,
+        enableCustomCode: false,
+        refetchInterval: 0,
+        runSync: false,
+      });
+
+      await interactiveInit();
+
+      expect(mockFs.appendFileSync).not.toHaveBeenCalled();
+      expect(mockFs.writeFileSync).toHaveBeenCalledTimes(1);
+      expect(mockFs.writeFileSync).toHaveBeenCalledWith(
+        expect.stringContaining("openapi.sync.ts"),
+        expect.any(String),
+        "utf-8"
+      );
+    });
   });
 
   describe("Refetch interval", () => {

@@ -774,8 +774,9 @@ Generate fully-typed API clients for various frameworks and libraries.
 | `init`            | Interactive setup wizard (or non-interactive with `-y` / `--no-interactive`) |
 | `sync` (default)  | Sync OpenAPI specs and generate types, endpoints, and validation schemas   |
 | `generate-client` | Generate typed API client code (`fetch`, `next-fetch`, `axios`, `react-query`, `swr`, `rtk-query`) |
-| `validate`        | Validate configuration and remote/local specs without writing files         |
-| `doctor`          | Run diagnostic health checks on config, specs, peer dependencies, and cache |
+| `validate`        | Validate configuration and remote/local specs without writing files (supports `--frozen`, `--use-snapshot`, `--fail-on-breaking`) |
+| `diff`            | Compare specs against `.openapi-sync/snapshots/` (or `--from`/`--to`) and flag breaking changes |
+| `doctor`          | Run diagnostic health checks on config, specs, lockfile pinning, peer deps, and cache |
 | `purge`           | Detect and remove stale generated files that no longer exist in specs       |
 | `list-endpoints`  | List all discovered endpoints with filtering, tags, and pagination          |
 | `get-endpoint`    | Inspect details, parameters, and generated code for a specific endpoint     |
@@ -849,6 +850,43 @@ npx openapi-sync get-endpoint --name pet_update --json
 npx openapi-sync read-type --api petstore --type-name Pet --json
 ```
 
+### Spec Pinning, Lockfiles & Breaking-Change Checks in CI
+
+Pulling directly from a mutable `latest` OpenAPI URL during production builds can silently alter generated TypeScript types or Zod/Yup/Joi validation schemas without a backend contract review.
+
+**Recommended workflow:**
+1. **Commit your generated code and lockfiles** (generated output + `.openapi-sync/lock.json` + `.openapi-sync/snapshots/`). `openapi-sync init` leaves `.gitignore` untouched so diffs show up clearly in Pull Requests.
+2. **Sync in a Pull Request** (`npx openapi-sync`), inspect the diff (`npx openapi-sync diff`), review the contract changes with your team, and merge intentionally.
+3. **Gate CI builds with `--frozen` and `diff --fail-on-breaking`:**
+
+```bash
+# 1. Fail CI if the upstream spec drifted from .openapi-sync/lock.json
+npx openapi-sync validate --frozen --json
+npx openapi-sync --frozen
+npx openapi-sync generate-client --type react-query --frozen
+
+# 2. Or build deterministically from the committed snapshot without hitting live URLs
+npx openapi-sync --use-snapshot
+
+# 3. Check for breaking contract changes (removed endpoints, required params/fields, narrowed Zod constraints, etc.)
+npx openapi-sync diff --fail-on-breaking
+npx openapi-sync diff --from ./old-spec.json --to ./new-spec.json --fail-on-breaking --json
+```
+
+You can also pin an explicit `version` or canonical `sha256` directly in `openapi.sync.ts`:
+
+```typescript
+export default defineConfig({
+  api: {
+    petstore: {
+      url: "https://petstore3.swagger.io/api/v3/openapi.json",
+      version: "1.0.19",
+      // sha256: "e3b0c44298fc1c149afbf4c8996fb924...",
+    },
+  },
+});
+```
+
 ### Typed Error Codes & Recovery
 
 All CLI commands and programmatic methods throw structured error objects extending `OpenApiSyncError`. Each error exposes a stable `code` string:
@@ -863,6 +901,9 @@ All CLI commands and programmatic methods throw structured error objects extendi
 | `SPEC_PARSE_FAILED` | `SpecParseError` | Malformed OpenAPI JSON or YAML spec | Validate spec with Swagger Editor / `openapi-sync validate` |
 | `GENERATION_FAILED` | `GenerationError` | Filesystem write permission error | Ensure target directory has write permissions |
 | `UNKNOWN_API` | `UnknownApiError` | `--api <name>` does not match any config key | Check configured API names using `list-endpoints --json` |
+| `SPEC_PIN_MISMATCH` | `SpecPinMismatchError` | Fetched spec differs from pinned `version`, `sha256`, or `.openapi-sync/lock.json` | Run `npx openapi-sync diff` to review changes, or `npx openapi-sync` in a PR to update the lockfile |
+| `SPEC_LOCK_MISSING` | `SpecLockNotFoundError` | `--frozen` or `--use-snapshot` run without a lock entry/snapshot | Run `npx openapi-sync` locally and commit `.openapi-sync/lock.json` and `.openapi-sync/snapshots/` |
+| `BREAKING_SPEC_CHANGE` | `BreakingSpecChangeError` | Breaking API contract change detected under `--fail-on-breaking` | Run `npx openapi-sync diff` to inspect breaking changes before updating clients |
 
 ## Documentation
 
@@ -1003,8 +1044,9 @@ Add to your global configuration (`~/.gemini/config/mcp_config.json`) or project
 | Tool | Description |
 |------|-------------|
 | `openapi_sync_read_config` | Read the current config file — start here to understand what's configured |
-| `openapi_sync_validate` | Validate config + specs without writing any files (supports auth and config overrides) |
-| `openapi_sync_doctor` | Run full diagnostic health check on config, specs, peer dependencies, and cache |
+| `openapi_sync_validate` | Validate config + specs without writing any files (supports `frozen`, `useSnapshot`, `failOnBreaking`, auth, and overrides) |
+| `openapi_sync_diff` | Compare specs against `.openapi-sync/snapshots/` (or `from`/`to`) and classify breaking vs non-breaking changes |
+| `openapi_sync_doctor` | Run full diagnostic health check on config, specs, lockfile pinning, peer dependencies, and cache |
 | `openapi_sync_list_endpoints` | List endpoints with tag filtering, pagination, path matching, and optional cache reuse |
 | `openapi_sync_get_endpoint_details` | Return the full stored endpoint definition for one endpoint by operationId or name |
 | `openapi_sync_read_generated_type` | Read the exact generated TypeScript interface/type declaration from the generated types file |

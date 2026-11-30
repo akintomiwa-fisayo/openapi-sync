@@ -128,6 +128,14 @@
                 "type": "string",
                 "description": "URL or local file path to the OpenAPI spec"
               },
+              "version": {
+                "type": "string",
+                "description": "Pin an expected OpenAPI info.version to enforce during sync, validate, and doctor"
+              },
+              "sha256": {
+                "type": "string",
+                "description": "Pin an expected canonical SHA-256 hex digest of the OpenAPI spec"
+              },
               "auth": {
                 "description": "Authentication for fetching this spec URL",
                 "oneOf": [
