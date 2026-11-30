@@ -6,8 +6,7 @@
 // AGENT USAGE GUIDE
 // -----------------
 // All commands support `--json` for machine-readable stdout and `--silent` to
-// suppress progress logs. Exit codes: 0 = success, 1 = config error,
-// 2 = network/spec error, 3 = generation error.
+// suppress progress logs. Exit codes: 0 = success, 1 = error (structured code in JSON output).
 //
 // Non-interactive init (no prompts, safe for agents):
 //   npx openapi-sync init -y \
@@ -89,14 +88,15 @@ function getLoadedConfig(argv) {
     const res = OpenApisync.tryLoadConfig(process.cwd(), argv);
     if (res && res.config) return res.config;
   }
-  const path = require("path");
   const fs = require("fs");
   const cwd = process.cwd();
-  const candidates = [
-    path.join(cwd, "openapi.sync.js"),
-    path.join(cwd, "openapi.sync.ts"),
-    path.join(cwd, "openapi.sync.json"),
-  ];
+  const candidates = OpenApisync.findConfigFile
+    ? OpenApisync.findConfigFile(cwd).searched
+    : [
+        require("path").join(cwd, "openapi.sync.js"),
+        require("path").join(cwd, "openapi.sync.ts"),
+        require("path").join(cwd, "openapi.sync.json"),
+      ];
   for (const c of candidates) {
     if (fs.existsSync(c)) {
       try {
@@ -644,18 +644,92 @@ const cli = yargs(hideBin(process.argv))
     "Safe to run repeatedly — no side effects.",
     (yargs) => {
       addCliConfigOptions(yargs);
+      return yargs
+        .option("frozen", {
+          alias: "check-lock",
+          type: "boolean",
+          description:
+            "Fail if any spec has no entry in .openapi-sync/lock.json or differs from the locked SHA-256/version",
+          default: false,
+        })
+        .option("use-snapshot", {
+          type: "boolean",
+          description:
+            "Validate against committed .openapi-sync/snapshots/<api>.json instead of fetching live URLs",
+          default: false,
+        })
+        .option("fail-on-breaking", {
+          type: "boolean",
+          description:
+            "Fail if breaking OpenAPI changes are detected compared to .openapi-sync/snapshots/<api>.json",
+          default: false,
+        });
     },
     async (argv) => {
       const silent = argv.silent || argv.json;
       const cliAuth = OpenApisync.extractCliAuthFromArgv(argv);
 
-      const result = await OpenApisync.ValidateConfig({ silent, auth: cliAuth, cliArgs: argv });
+      const result = await OpenApisync.ValidateConfig({
+        silent,
+        auth: cliAuth,
+        cliArgs: argv,
+        frozen: argv.frozen,
+        useSnapshot: argv["use-snapshot"],
+        failOnBreaking: argv["fail-on-breaking"],
+      });
 
       if (argv.json) {
         return jsonExit(result, result.valid ? 0 : 1);
       }
 
       process.exit(result.valid ? 0 : 1);
+    }
+  )
+
+  // ── `diff` command ─────────────────────────────────────────────────────────
+  .command(
+    "diff",
+    "Compare OpenAPI specifications against locked snapshots (or --from/--to) and detect breaking changes",
+    (yargs) => {
+      addCliConfigOptions(yargs);
+      return yargs
+        .option("from", {
+          type: "string",
+          description: "Baseline OpenAPI spec path or URL (defaults to .openapi-sync/snapshots/<api>.json)",
+        })
+        .option("to", {
+          type: "string",
+          description: "Target OpenAPI spec path or URL (defaults to configured spec source)",
+        })
+        .option("fail-on-breaking", {
+          type: "boolean",
+          description: "Exit with non-zero status code when breaking changes are detected",
+          default: false,
+        })
+        .example("$0 diff", "Compare configured specs against pinned snapshots")
+        .example("$0 diff --fail-on-breaking --json", "Fail CI if breaking OpenAPI contract changes exist")
+        .example("$0 diff --from ./old.json --to ./new.json --fail-on-breaking", "Diff two explicit specs");
+    },
+    async (argv) => {
+      const silent = argv.silent || argv.json;
+      const cliAuth = OpenApisync.extractCliAuthFromArgv(argv);
+      const result = await OpenApisync.DiffSpecs({
+        apiName: resolveApiName(argv),
+        from: argv.from,
+        to: argv.to,
+        failOnBreaking: Boolean(argv["fail-on-breaking"]),
+        silent,
+        auth: cliAuth,
+        cliArgs: argv,
+      });
+
+      if (argv.json) {
+        return jsonExit(result, exitCodeFromResult(result));
+      }
+
+      if (!result.success) {
+        process.exit(1);
+      }
     }
   )
 
@@ -859,6 +933,19 @@ const cli = yargs(hideBin(process.argv))
             "Show what files would be written without actually writing them",
           default: false,
         })
+        .option("frozen", {
+          alias: "check-lock",
+          type: "boolean",
+          description:
+            "Fail without writing files if any spec does not match .openapi-sync/lock.json",
+          default: false,
+        })
+        .option("use-snapshot", {
+          type: "boolean",
+          description:
+            "Generate deterministically from committed .openapi-sync/snapshots/<api>.json instead of fetching live URLs",
+          default: false,
+        })
         .example("$0", "Sync all APIs")
         .example("$0 --api-url http://localhost:3000/api-json --preset next-fetch", "Sync without config file")
         .example("$0 --api billing", "Sync only the 'billing' API")
@@ -874,7 +961,13 @@ const cli = yargs(hideBin(process.argv))
       if (argv["dry-run"]) {
         // Dry-run: validate + estimate planned files based on actual config
         const silent = argv.silent || argv.json;
-        const validation = await OpenApisync.ValidateConfig({ silent, auth: cliAuth, cliArgs: argv });
+        const validation = await OpenApisync.ValidateConfig({
+          silent,
+          auth: cliAuth,
+          cliArgs: argv,
+          frozen: argv.frozen,
+          useSnapshot: argv["use-snapshot"],
+        });
         const config = getLoadedConfig(argv);
         const configuredFolder = config?.folder ?? "";
         const path = require("path");
@@ -943,6 +1036,8 @@ const cli = yargs(hideBin(process.argv))
         auth: cliAuth,
         cliArgs: argv,
         silent,
+        frozen: argv.frozen,
+        useSnapshot: argv["use-snapshot"],
       });
 
       if (argv.preserve && result && result.success !== false) {
@@ -1020,6 +1115,17 @@ const cli = yargs(hideBin(process.argv))
           description: "Show what files would be written without writing them",
           default: false,
         })
+        .option("frozen", {
+          alias: "check-lock",
+          type: "boolean",
+          description: "Fail without writing files if any spec does not match .openapi-sync/lock.json",
+          default: false,
+        })
+        .option("use-snapshot", {
+          type: "boolean",
+          description: "Generate client from committed .openapi-sync/snapshots/<api>.json instead of fetching live URLs",
+          default: false,
+        })
         .option("verbose", {
           type: "boolean",
           description: "In --dry-run mode, also include the full endpoint listing in output",
@@ -1052,7 +1158,13 @@ const cli = yargs(hideBin(process.argv))
         const path = require("path");
         const cliAuth = OpenApisync.extractCliAuthFromArgv(argv);
 
-        const validation = await OpenApisync.ValidateConfig({ silent, auth: cliAuth, cliArgs: argv });
+        const validation = await OpenApisync.ValidateConfig({
+          silent,
+          auth: cliAuth,
+          cliArgs: argv,
+          frozen: argv.frozen,
+          useSnapshot: argv["use-snapshot"],
+        });
         const config = getLoadedConfig(argv);
         const configuredFolder = config?.folder ?? "";
 
@@ -1174,6 +1286,8 @@ const cli = yargs(hideBin(process.argv))
         silent,
         auth: cliAuth,
         cliArgs: argv,
+        frozen: argv.frozen,
+        useSnapshot: argv["use-snapshot"],
       });
 
       if (argv.json) {

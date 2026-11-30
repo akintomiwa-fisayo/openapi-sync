@@ -505,21 +505,6 @@ module.exports = ${JSON.stringify(config, null, 2)};
       }
     }
 
-    // Create .gitignore entry if it doesn't exist
-    const gitignorePath = path.join(process.cwd(), ".gitignore");
-    if (fs.existsSync(gitignorePath)) {
-      const gitignoreContent = fs.readFileSync(gitignorePath, "utf-8");
-      if (!gitignoreContent.includes(answers.outputFolder)) {
-        fs.appendFileSync(
-          gitignorePath,
-          `\n# OpenAPI Sync generated files\n${answers.outputFolder}\n`
-        );
-        if (!isTestEnvironment) {
-          console.log("✅ Added output folder to .gitignore\n");
-        }
-      }
-    }
-
     if (!isTestEnvironment) {
       // Show next steps
       console.log("📚 Next steps:\n");
@@ -573,8 +558,8 @@ module.exports = ${JSON.stringify(config, null, 2)};
       console.log("\n🔄 Running initial sync...\n");
 
       try {
-        // Import and run the sync
-        const { Init, GenerateClient } = await import("../index");
+        // Import and run the sync (also handles clientGeneration when configured)
+        const { Init } = await import("../index");
         const initResult = await Init({
           refetchInterval: answers.refetchInterval,
         });
@@ -589,15 +574,6 @@ module.exports = ${JSON.stringify(config, null, 2)};
           );
           console.log("   You can run sync manually with: npx openapi-sync\n");
         } else {
-          // Generate client if enabled
-          if (answers.generateClient && answers.clientType) {
-            console.log("\n🚀 Generating API client...\n");
-            await GenerateClient({
-              type: answers.clientType,
-              apiName: answers.apiName,
-            });
-          }
-
           console.log(
             "\n✨ Setup complete! Your API types and client are ready to use.\n"
           );

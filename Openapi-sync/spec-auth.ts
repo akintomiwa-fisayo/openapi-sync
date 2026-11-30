@@ -3,14 +3,14 @@ import path from "path";
 import { ISpecAuth, IApiSource } from "../types";
 import type { AxiosRequestConfig } from "axios";
 
-let hasLoadedEnv = false;
+const loadedEnvCwds = new Set<string>();
 
 /**
  * Resets the environment loading state.
  * Useful for test suites and environments where .env files are modified at runtime.
  */
 export function resetEnvLoadState(): void {
-  hasLoadedEnv = false;
+  loadedEnvCwds.clear();
 }
 
 /**
@@ -22,8 +22,9 @@ export function resetEnvLoadState(): void {
  * Does not overwrite variables already set in process.env.
  */
 export function loadProjectEnvironment(cwd: string = process.cwd()): void {
-  if (hasLoadedEnv) return;
-  hasLoadedEnv = true;
+  const normalizedCwd = path.resolve(cwd);
+  if (loadedEnvCwds.has(normalizedCwd)) return;
+  loadedEnvCwds.add(normalizedCwd);
 
   // 1. Check .env.local and .env
   const envFiles = [".env.local", ".env"];
@@ -148,4 +149,20 @@ export function extractApiUrl(source: IApiSource): string {
 export function extractApiAuth(source: IApiSource): ISpecAuth | undefined {
   if (typeof source === "string") return undefined;
   return source.auth;
+}
+
+/**
+ * Extract the pinned spec info.version from an IApiSource, if configured.
+ */
+export function extractApiVersion(source: IApiSource): string | undefined {
+  if (typeof source === "string") return undefined;
+  return source.version;
+}
+
+/**
+ * Extract the pinned spec canonical SHA-256 hash from an IApiSource, if configured.
+ */
+export function extractApiSha256(source: IApiSource): string | undefined {
+  if (typeof source === "string") return undefined;
+  return source.sha256;
 }

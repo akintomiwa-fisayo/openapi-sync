@@ -1,115 +1,59 @@
-import {
-  FiRefreshCw,
-  FiCode,
-  FiSettings,
-  FiShield,
-  FiCheckCircle,
-  FiLayers,
-  FiZap,
-  FiPackage,
-  FiCpu,
-  FiTerminal,
-  FiActivity,
-  FiTrash2,
-  FiSliders,
-} from "react-icons/fi";
+interface ArchitecturePillar {
+  index: string;
+  category: string;
+  title: string;
+  description: string;
+  specBar: string;
+}
 
-const features = [
+const PILLARS: ArchitecturePillar[] = [
   {
-    icon: FiCpu,
-    title: "AI Agent Ready (MCP)",
+    index: "01.1",
+    category: "CLIENTS",
+    title: "Six Typed Client Generators",
     description:
-      "Built-in Model Context Protocol server lets Claude, Cursor, Copilot, and other AI agents safely invoke sync operations, browse paged endpoints, inspect deep schemas, and read generated types.",
-    color: "text-violet-600",
-    bgColor: "bg-violet-100",
+      "Emit production-ready Fetch, Next.js App Router Fetch, Axios, TanStack React Query v5, SWR, and RTK Query clients. Includes extensible ApiClient subclassing, method-level generics, and per-endpoint returnType overrides.",
+    specBar: "npx openapi-sync generate-client --type react-query",
   },
   {
-    icon: FiSliders,
-    title: "Zero-Config Presets",
+    index: "01.2",
+    category: "VALIDATION",
+    title: "Runtime Schemas & Python Codegen",
     description:
-      "10 pre-configured framework presets (React Query, SWR, Axios, Fetch, RTK Query, Next.js, Python) let you sync and generate immediately with a single CLI command.",
-    color: "text-cyan-600",
-    bgColor: "bg-cyan-100",
+      "Compile OpenAPI constraints into Zod, Yup, or Joi schemas for DTOs, queries, and parameters alongside TypeScript interfaces—or target Python @dataclass types and typed endpoint helpers.",
+    specBar: 'validations: { library: "zod", generate: { dto: true, query: true } }',
   },
   {
-    icon: FiPackage,
-    title: "API Client Generation",
+    index: "01.3",
+    category: "CI & LOCKFILES",
+    title: "Spec Pinning, Snapshots & Diffing",
     description:
-      "Generate fully-typed API clients and hooks for Fetch, Axios, React Query, SWR, and RTK Query with comprehensive inline documentation and ESLint compliance.",
-    color: "text-blue-600",
-    bgColor: "bg-blue-100",
+      "Lock canonical SHA-256 digests in .openapi-sync/lock.json and store deterministic snapshots. Gate pull requests with --frozen, build offline with --use-snapshot, and block breaking changes.",
+    specBar: "npx openapi-sync diff --fail-on-breaking",
   },
   {
-    icon: FiCheckCircle,
-    title: "Runtime Validation",
+    index: "01.4",
+    category: "MCP & AGENTS",
+    title: "11-Tool MCP Server & Agent-Safe CLI",
     description:
-      "Generate validation schemas using Zod, Yup, or Joi with full support for all OpenAPI data types, constraints, formats, and query/body schemas.",
-    color: "text-red-600",
-    bgColor: "bg-red-100",
+      "Ship a standalone stdio MCP server (openapi-sync-mcp) plus non-blocking --json CLI commands with stable exit codes 0–3. Agents paginate endpoints and read exact types without blowing context windows.",
+    specBar: "npx -y openapi-sync-mcp  |  npx openapi-sync read-type --json",
   },
   {
-    icon: FiRefreshCw,
-    title: "Real-time Synchronization",
+    index: "01.5",
+    category: "PRESETS & LAYOUT",
+    title: "10 Presets, Tag Splitting & Auth",
     description:
-      "Automatically fetches and syncs OpenAPI specifications from remote URLs with configurable refetch intervals and environment-aware auto-sync.",
-    color: "text-rose-600",
-    bgColor: "bg-rose-100",
+      "Start with zero-config framework presets or serialize them cleanly with --preserve. Organize multi-API workspaces by tag folders, deduplicate URLs with sharedPaths, and load Bearer, Basic, or API Key auth from env.",
+    specBar: "npx openapi-sync --preset next-fetch --shared-paths --preserve",
   },
   {
-    icon: FiCode,
-    title: "TypeScript Type Generation",
+    index: "01.6",
+    category: "MAINTENANCE",
+    title: "Doctor, Stale Purge & Custom Code",
     description:
-      "Generates TypeScript interfaces for all endpoints with support for complex nested objects, arrays, unions, and operationId-based naming.",
-    color: "text-orange-600",
-    bgColor: "bg-orange-100",
-  },
-  {
-    icon: FiActivity,
-    title: "Diagnostic Doctor",
-    description:
-      "Automated self-healing diagnostics inspect configuration files, remote spec accessibility, peer dependencies, and directory write permissions.",
-    color: "text-emerald-600",
-    bgColor: "bg-emerald-100",
-  },
-  {
-    icon: FiTrash2,
-    title: "Stale File Purge",
-    description:
-      "Manifest-based tracking automatically detects and removes obsolete generated files when endpoints or schemas are deleted from your OpenAPI spec.",
-    color: "text-amber-600",
-    bgColor: "bg-amber-100",
-  },
-  {
-    icon: FiTerminal,
-    title: "Programmatic API & CI/CD",
-    description:
-      "Use the fully-typed Node.js API or the --json CLI flag for machine-readable output with stable error codes, perfect for automated CI/CD checks.",
-    color: "text-teal-600",
-    bgColor: "bg-teal-100",
-  },
-  {
-    icon: FiShield,
-    title: "Protected Spec Auth",
-    description:
-      "Full support for Bearer tokens, Basic auth, API keys, and custom headers with dynamic ${env.VAR} resolution from .env and .env.local files.",
-    color: "text-green-600",
-    bgColor: "bg-green-100",
-  },
-  {
-    icon: FiLayers,
-    title: "Folder Splitting",
-    description:
-      "Organize generated code into clean tag-based subdirectories with automated index aggregator files for tidy imports across large codebases.",
-    color: "text-indigo-600",
-    bgColor: "bg-indigo-100",
-  },
-  {
-    icon: FiZap,
-    title: "Custom Code Preservation",
-    description:
-      "Add custom middleware, helper functions, and state that survives code regeneration with configurable protected comment markers.",
-    color: "text-yellow-600",
-    bgColor: "bg-yellow-100",
+      "Audit config syntax, spec reachability, lockfile alignment, and peer dependencies with doctor. Remove orphaned files safely via manifest-tracked purge --dry-run while keeping custom code markers intact.",
+    specBar: "npx openapi-sync doctor  &&  npx openapi-sync purge --dry-run",
   },
 ];
 
@@ -117,92 +61,53 @@ export default function Features() {
   return (
     <section
       id="features"
-      className="py-20 px-4 sm:px-6 lg:px-8 bg-white dark:bg-gray-900"
+      className="border-b border-[var(--border-strong)] bg-[var(--bg)] py-16 lg:py-24"
     >
-      <div className="max-w-7xl mx-auto">
+      <div className="mx-auto max-w-[1360px] px-4 sm:px-6 lg:px-8">
         {/* Section Header */}
-        <div className="text-center mb-16">
-          <h2 className="text-4xl sm:text-5xl font-bold text-gray-900 dark:text-white mb-4">
-            Powerful Features
-          </h2>
-          <p className="text-xl text-gray-600 dark:text-gray-300 max-w-3xl mx-auto">
-            Everything you need to keep your API documentation, TypeScript
-            types, fully-typed clients, and validation schemas perfectly
-            synchronized with enterprise-grade reliability and
-            developer-friendly features
+        <div className="mb-12 grid grid-cols-1 items-end gap-6 lg:grid-cols-12">
+          <div className="lg:col-span-7">
+            <div className="mb-3 font-mono text-xs font-semibold uppercase tracking-[0.12em] text-[var(--accent)]">
+              01 / ARCHITECTURE
+            </div>
+            <h2 className="font-display text-3xl font-extrabold leading-[1.04] tracking-[-0.03em] text-[var(--ink)] sm:text-4xl lg:text-[2.75rem]">
+              Built for real API lifecycles, not toy demos.
+            </h2>
+          </div>
+          <p className="text-base leading-relaxed text-[var(--ink-secondary)] lg:col-span-5">
+            Every generated module is deterministic, lint-clean, and inspectable
+            in code review—from initial setup through multi-service CI gating.
           </p>
         </div>
 
-        {/* Features Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
-          {features.map((feature, index) => (
-            <div
-              key={index}
-              className="group p-6 rounded-xl border border-gray-200 dark:border-gray-800 hover:border-red-300 dark:hover:border-red-700 hover:shadow-lg transition-all duration-300 bg-white dark:bg-gray-800"
+        {/* 6-Cell Swiss Hairline Specification Matrix */}
+        <div className="grid grid-cols-1 gap-px border border-[var(--border-strong)] bg-[var(--border)] md:grid-cols-2 lg:grid-cols-3">
+          {PILLARS.map((pillar) => (
+            <article
+              key={pillar.index}
+              className="flex flex-col justify-between bg-[var(--surface)]"
             >
-              <div
-                className={`${feature.bgColor} ${feature.color} w-12 h-12 rounded-lg flex items-center justify-center mb-4 group-hover:scale-110 transition-transform`}
-              >
-                <feature.icon className="text-2xl" />
+              <div className="p-6 sm:p-7">
+                <div className="mb-4 flex items-center justify-between border-b border-[var(--border)] pb-3 font-mono text-[11px] uppercase tracking-[0.1em]">
+                  <span className="font-semibold text-[var(--accent)]">
+                    {pillar.index}
+                  </span>
+                  <span className="text-[var(--ink-muted)]">
+                    {pillar.category}
+                  </span>
+                </div>
+                <h3 className="font-display text-xl font-bold tracking-[-0.02em] text-[var(--ink)]">
+                  {pillar.title}
+                </h3>
+                <p className="mt-3 text-sm leading-relaxed text-[var(--ink-secondary)]">
+                  {pillar.description}
+                </p>
               </div>
-              <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-2">
-                {feature.title}
-              </h3>
-              <p className="text-gray-600 dark:text-gray-300">
-                {feature.description}
-              </p>
-            </div>
+              <div className="overflow-x-auto whitespace-nowrap border-t border-[var(--border)] bg-[var(--recessed)] px-6 py-3 font-mono text-[11px] text-[var(--ink-secondary)]">
+                <code>{pillar.specBar}</code>
+              </div>
+            </article>
           ))}
-        </div>
-
-        {/* Additional Benefits */}
-        <div className="mt-16 bg-gradient-to-br from-red-50 to-rose-50 dark:from-gray-800 dark:to-gray-900 rounded-2xl p-8 md:p-12 border-2 border-red-200 dark:border-red-900">
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
-            <div className="text-center">
-              <div className="text-3xl font-bold text-red-600 dark:text-red-400 mb-2">
-                5
-              </div>
-              <div className="text-gray-700 dark:text-gray-200 font-medium">
-                Client Types
-              </div>
-              <p className="text-gray-600 dark:text-gray-300 text-sm mt-1">
-                Fetch, Axios, React Query, SWR, RTK Query
-              </p>
-            </div>
-            <div className="text-center">
-              <div className="text-3xl font-bold text-red-600 dark:text-red-400 mb-2">
-                3
-              </div>
-              <div className="text-gray-700 dark:text-gray-200 font-medium">
-                Validation Libraries
-              </div>
-              <p className="text-gray-600 dark:text-gray-300 text-sm mt-1">
-                Zod, Yup, and Joi - choose your favorite
-              </p>
-            </div>
-            <div className="text-center">
-              <div className="text-3xl font-bold text-red-600 dark:text-red-400 mb-2">
-                100%
-              </div>
-              <div className="text-gray-700 dark:text-gray-200 font-medium">
-                Type Safety
-              </div>
-              <p className="text-gray-600 dark:text-gray-300 text-sm mt-1">
-                Full TypeScript support with comprehensive type definitions
-              </p>
-            </div>
-            <div className="text-center">
-              <div className="text-3xl font-bold text-red-600 dark:text-red-400 mb-2">
-                Zero
-              </div>
-              <div className="text-gray-700 dark:text-gray-200 font-medium">
-                Manual Work
-              </div>
-              <p className="text-gray-600 dark:text-gray-300 text-sm mt-1">
-                Automated sync keeps everything up-to-date
-              </p>
-            </div>
-          </div>
         </div>
       </div>
     </section>

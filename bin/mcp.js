@@ -49,6 +49,7 @@ Options:
 Available MCP Tools:
   openapi_sync_init                 Create openapi.sync config (non-interactive, with auth)
   openapi_sync_validate             Validate config and specs without writing files
+  openapi_sync_diff                 Compare two OpenAPI specs (or spec vs lockfile snapshot) for breaking changes
   openapi_sync_doctor               Run diagnostic health checks
   openapi_sync_list_endpoints       List endpoints from configured specs
   openapi_sync_get_endpoint_details Get full endpoint details by operationId or name

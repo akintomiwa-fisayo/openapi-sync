@@ -8,6 +8,8 @@ import { checkPeerDependencies } from "./client-generation";
 import { getCachePath } from "./state";
 import { tryLoadConfig } from "./config-loader";
 import { buildAuthConfig, extractApiUrl, extractApiAuth } from "./spec-auth";
+import { countSpecOperations, verifySpecPinAndLock } from "./lock";
+import { stripErrorRecovery } from "../errors";
 
 /**
  * Diagnostic health check for OpenAPI Sync project setup.
@@ -26,14 +28,13 @@ import { buildAuthConfig, extractApiUrl, extractApiAuth } from "./spec-auth";
  * @returns {Promise<DoctorResult>} Structured diagnostic report
  * @public
  */
-const rootUsingCwd = process.cwd();
-
 export const runDoctor = async (options?: {
   silent?: boolean;
   auth?: import("../types").ISpecAuth;
   config?: import("../types").IConfig;
   cliArgs?: Record<string, any>;
 }): Promise<DoctorResult> => {
+  const cwd = process.cwd();
   const silent = options?.silent ?? false;
   const log = makeLogger(silent);
 
@@ -125,6 +126,15 @@ export const runDoctor = async (options?: {
   }
 
   // 2. Spec Connectivity & Validation Check
+  const lockObservations: Array<{
+    apiName: string;
+    lockStatus: "matched" | "drifted" | "unlocked";
+    specVersion?: string;
+    sha256: string;
+    lockedVersion?: string;
+    lockedSha256?: string;
+  }> = [];
+
   if (loadedConfig && loadedConfig.api) {
     for (const [apiName, apiSource] of Object.entries(loadedConfig.api)) {
       try {
@@ -136,7 +146,7 @@ export const runDoctor = async (options?: {
           const res = await axios.get(apiUrl, { timeout: 10000, ...authConfig });
           specData = res.data;
         } else {
-          const localPath = path.isAbsolute(apiUrl) ? apiUrl : path.join(rootUsingCwd, apiUrl);
+          const localPath = path.isAbsolute(apiUrl) ? apiUrl : path.join(cwd, apiUrl);
           if (!fs.existsSync(localPath)) {
             throw new Error(`Local file not found: ${localPath}`);
           }
@@ -147,24 +157,37 @@ export const runDoctor = async (options?: {
         }
 
         const parsed: any = await SwaggerParser.parse(specData);
-        let opCount = 0;
-        if (parsed.paths) {
-          for (const p of Object.values(parsed.paths) as any[]) {
-            if (p && typeof p === "object") {
-              const methods = ["get", "post", "put", "delete", "patch", "options", "head", "trace"];
-              for (const m of methods) {
-                if (p[m]) opCount++;
-              }
-            }
-          }
-        }
+        const opCount = countSpecOperations(parsed);
+
+        const verification = verifySpecPinAndLock({
+          apiName,
+          spec: parsed,
+          apiSource,
+          frozen: false,
+        });
+
+        lockObservations.push({
+          apiName,
+          lockStatus: verification.lockStatus,
+          specVersion: verification.specVersion,
+          sha256: verification.sha256,
+          lockedVersion: verification.lockEntry?.specVersion,
+          lockedSha256: verification.lockEntry?.sha256,
+        });
 
         checks.push({
           id: `spec-${apiName}`,
           name: `API Spec: ${apiName}`,
           status: "pass",
-          message: `Reachable and valid (${opCount} operations found).`,
-          details: { apiName, source: apiSource, operationCount: opCount },
+          message: `Reachable and valid (${opCount} operations found${verification.specVersion ? `, v${verification.specVersion}` : ""}).`,
+          details: {
+            apiName,
+            source: apiSource,
+            operationCount: opCount,
+            specVersion: verification.specVersion,
+            sha256: verification.sha256,
+            lockStatus: verification.lockStatus,
+          },
         });
       } catch (err: any) {
         const status = err.statusCode || err.status || err?.response?.status;
@@ -172,16 +195,26 @@ export const runDoctor = async (options?: {
           status === 401 ||
           status === 403 ||
           (typeof err?.message === "string" && (err.message.includes("401") || err.message.includes("403")));
+        const isPinErr = err?.code === "SPEC_PIN_MISMATCH";
+        const cleanErrorMsg = stripErrorRecovery(err);
 
         checks.push({
           id: `spec-${apiName}`,
           name: `API Spec: ${apiName}`,
           status: "fail",
-          message: `Spec error: ${err.message}`,
+          message: `Spec error: ${cleanErrorMsg}`,
           details: {
             apiName,
             source: apiSource,
-            error: err.message,
+            error: cleanErrorMsg,
+            ...(isPinErr && {
+              code: err.code,
+              expectedVersion: err.expectedVersion,
+              actualVersion: err.actualVersion,
+              expectedSha256: err.expectedSha256,
+              actualSha256: err.actualSha256,
+              recovery: err.recovery,
+            }),
             ...(isAuthErr && {
               code: "SPEC_FETCH_FAILED",
               status: status || 401,
@@ -191,7 +224,12 @@ export const runDoctor = async (options?: {
           },
         });
 
-        if (isAuthErr) {
+        if (isPinErr) {
+          recommendations.push(
+            err.recovery ||
+              `Spec pin mismatch for '${apiName}'. Run 'npx openapi-sync diff' to inspect contract changes.`
+          );
+        } else if (isAuthErr) {
           recommendations.push(
             `Spec for '${apiName}' returned HTTP ${status || 401} Unauthorized. Provide credentials via 'auth' in config, CLI flags (--auth-type bearer --auth-token <token>), or use --prompt-auth.`
           );
@@ -200,6 +238,49 @@ export const runDoctor = async (options?: {
             `Verify network access or schema validity for ${apiName} at ${typeof apiSource === "string" ? apiSource : (apiSource as any)?.url}.`
           );
         }
+      }
+    }
+
+    if (lockObservations.length > 0) {
+      const drifted = lockObservations.filter((o) => o.lockStatus === "drifted");
+      const unlocked = lockObservations.filter((o) => o.lockStatus === "unlocked");
+
+      if (drifted.length > 0) {
+        const summary = drifted
+          .map(
+            (d) =>
+              `${d.apiName} (${d.lockedVersion || d.lockedSha256?.slice(0, 8)} -> ${d.specVersion || d.sha256.slice(0, 8)})`
+          )
+          .join(", ");
+        checks.push({
+          id: "spec-lock",
+          name: "Spec Pinning & Lockfile",
+          status: "warn",
+          message: `Spec drift detected vs .openapi-sync/lock.json: ${summary}.`,
+          details: { drifted, unlocked },
+        });
+        recommendations.push(
+          "Run 'npx openapi-sync diff' to check for breaking changes, then run 'npx openapi-sync' in a PR to review and update .openapi-sync/lock.json."
+        );
+      } else if (unlocked.length > 0) {
+        checks.push({
+          id: "spec-lock",
+          name: "Spec Pinning & Lockfile",
+          status: "warn",
+          message: `No lockfile entry in .openapi-sync/lock.json for: ${unlocked.map((u) => u.apiName).join(", ")}.`,
+          details: { unlocked },
+        });
+        recommendations.push(
+          "Run 'npx openapi-sync' and commit .openapi-sync/lock.json + .openapi-sync/snapshots/ so CI can enforce '--frozen' and detect breaking changes."
+        );
+      } else {
+        checks.push({
+          id: "spec-lock",
+          name: "Spec Pinning & Lockfile",
+          status: "pass",
+          message: `All ${lockObservations.length} API spec(s) match .openapi-sync/lock.json.`,
+          details: { matched: lockObservations },
+        });
       }
     }
   }
@@ -250,7 +331,7 @@ export const runDoctor = async (options?: {
   });
 
   // 5. Output Directory Check
-  const outputDir = path.join(rootUsingCwd, loadedConfig?.folder ?? "");
+  const outputDir = path.join(cwd, loadedConfig?.folder ?? "");
   try {
     if (!fs.existsSync(outputDir)) {
       fs.mkdirSync(outputDir, { recursive: true });
@@ -260,7 +341,7 @@ export const runDoctor = async (options?: {
       id: "output-directory",
       name: "Output Directory",
       status: "pass",
-      message: `Output directory writable: ${path.relative(rootUsingCwd, outputDir) || outputDir}`,
+      message: `Output directory writable: ${path.relative(cwd, outputDir) || outputDir}`,
       details: { outputDir },
     });
   } catch (err: any) {

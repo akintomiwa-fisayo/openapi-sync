@@ -14,7 +14,10 @@ export default function ThemeToggle() {
 
   if (!mounted) {
     return (
-      <div className="w-10 h-10 rounded-lg bg-gray-200 dark:bg-gray-700 animate-pulse" />
+      <div
+        aria-hidden="true"
+        className="h-8 w-[74px] rounded-[2px] border border-[var(--border)] bg-[var(--surface)]"
+      />
     );
   }
 
@@ -30,30 +33,30 @@ export default function ThemeToggle() {
 
   const getIcon = () => {
     if (theme === "light") {
-      return <FiSun className="text-xl text-amber-500" />;
-    } else if (theme === "dark") {
-      return <FiMoon className="text-xl text-blue-400" />;
-    } else {
-      return <FiMonitor className="text-xl text-gray-600 dark:text-gray-400" />;
+      return <FiSun className="h-3.5 w-3.5 text-[var(--ink)]" />;
     }
+    if (theme === "dark") {
+      return <FiMoon className="h-3.5 w-3.5 text-[var(--ink)]" />;
+    }
+    return <FiMonitor className="h-3.5 w-3.5 text-[var(--ink)]" />;
   };
 
   const getLabel = () => {
-    if (theme === "light") return "Light";
-    if (theme === "dark") return "Dark";
-    return "System";
+    if (theme === "light") return "LIGHT";
+    if (theme === "dark") return "DARK";
+    return "SYS";
   };
 
   return (
     <button
+      type="button"
       onClick={cycleTheme}
-      className="flex items-center space-x-2 px-3 py-2 rounded-lg bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
-      title={`Current theme: ${getLabel()}. Click to cycle.`}
+      className="inline-flex h-8 items-center gap-1.5 rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2.5 font-mono text-[11px] font-medium tracking-[0.06em] text-[var(--ink)] transition-colors hover:border-[var(--ink)]"
+      title={`Theme: ${getLabel()}. Click to cycle Light / Dark / System.`}
+      aria-label={`Switch theme (current: ${getLabel()})`}
     >
       {getIcon()}
-      <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
-        {getLabel()}
-      </span>
+      <span>{getLabel()}</span>
     </button>
   );
 }

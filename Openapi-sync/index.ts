@@ -26,6 +26,15 @@ import {
 } from "../types";
 import { buildAuthConfig, extractApiUrl, extractApiAuth } from "./spec-auth";
 import { SpecFetchError } from "../errors";
+import {
+	loadVerifiedSnapshotSpec,
+	recordSpecLockAndSnapshot,
+	verifySpecPinAndLock,
+} from "./lock";
+import {
+	AutoSyncScheduler,
+	resolveSyncExecutionPlan,
+} from "./state-machine";
 import isEqual from "lodash.isequal";
 import lodashget from "lodash.get";
 import axios, { Method } from "axios";
@@ -41,8 +50,24 @@ import {
 	renderEndpointsWithSharedPaths,
 } from "./endpoint-shared-paths";
 
-const rootUsingCwd = process.cwd();
-let fetchTimeout: Record<string, null | NodeJS.Timeout> = {};
+const autoSyncScheduler = new AutoSyncScheduler();
+
+/**
+ * Stop scheduled `refetchInterval` auto-sync timers for one API or all APIs.
+ *
+ * @public
+ */
+export const stopAutoSync = (apiName?: string): number =>
+	autoSyncScheduler.stop(apiName);
+
+/**
+ * Inspect lifecycle state (`idle` | `scheduled` | `running` | `stopped`) of
+ * managed `refetchInterval` auto-sync timers.
+ *
+ * @public
+ */
+export const getAutoSyncStatus = (apiName?: string) =>
+	autoSyncScheduler.getStatus(apiName);
 
 const formatTypeJsDoc = (description: string): string => {
 	return (
@@ -179,26 +204,47 @@ const OpenapiSync = async (
 	refetchInterval?: number,
 	silent = false,
 	writeFiles = true,
+	syncOptions?: { frozen?: boolean; useSnapshot?: boolean },
 ) => {
-	const res = await processOpenapiSync(apiSource, apiName, config, silent, writeFiles);
+	const res = await processOpenapiSync(
+		apiSource,
+		apiName,
+		config,
+		silent,
+		writeFiles,
+		syncOptions,
+	);
 
 	// auto sync if refetchInterval is provided
-	if (refetchInterval && !isNaN(refetchInterval) && refetchInterval > 0) {
-		if (
-			!(
-				process.env.NODE_ENV &&
-				["production", "prod", "test", "staging"].includes(process.env.NODE_ENV)
-			)
-		) {
-			// auto sync at interval
-			if (fetchTimeout[apiName]) clearTimeout(fetchTimeout[apiName]);
+	const isAutoSyncAllowedEnv = () =>
+		!(
+			process.env.NODE_ENV &&
+			["production", "prod", "test", "staging"].includes(process.env.NODE_ENV)
+		);
 
-			// set next request timeout
+	if (refetchInterval && !isNaN(refetchInterval) && refetchInterval > 0) {
+		if (isAutoSyncAllowedEnv()) {
 			const log = makeLogger(silent);
-			fetchTimeout[apiName] = setTimeout(() => {
-				log.info(`🔄 Auto syncing ${apiName}`);
-				OpenapiSync(apiSource, apiName, config, refetchInterval, silent, writeFiles);
-			}, refetchInterval);
+			autoSyncScheduler.schedule(
+				apiName,
+				refetchInterval,
+				async () => {
+					log.info(`🔄 Auto syncing ${apiName}`);
+					return processOpenapiSync(
+						apiSource,
+						apiName,
+						config,
+						silent,
+						writeFiles,
+						syncOptions,
+					);
+				},
+				(err) => {
+					const msg = err instanceof Error ? err.message : String(err);
+					log.error(`❌ Auto sync failed for ${apiName}: ${msg}`);
+				},
+				isAutoSyncAllowedEnv,
+			);
 		}
 	}
 
@@ -211,78 +257,98 @@ const processOpenapiSync = async (
 	config: IConfig,
 	silent = false,
 	writeFiles = true,
+	syncOptions?: { frozen?: boolean; useSnapshot?: boolean },
 ) => {
+	const rootUsingCwd = process.cwd();
+	const plan = resolveSyncExecutionPlan({
+		frozen: syncOptions?.frozen,
+		useSnapshot: syncOptions?.useSnapshot,
+		writeFiles,
+	});
 	const apiUrl = extractApiUrl(apiSource);
 	const specAuth = extractApiAuth(apiSource);
 	const log = makeLogger(silent);
 
-	// Helper function to check if path is a URL or local file
-	const isUrl = (str: string): boolean => {
-		return str.startsWith("http://") || str.startsWith("https://");
-	};
+	let spec: IOpenApiSpec;
 
-	// Fetch spec from URL or read from local file
-	let specData: any;
-	try {
-		if (isUrl(apiUrl)) {
-			// Fetch from URL
-			const authConfig = buildAuthConfig(specAuth);
-			const specResponse = await apiClient.get(apiUrl, authConfig);
-			specData = specResponse.data;
-		} else {
-			// Read from local file
-			const filePath = path.isAbsolute(apiUrl)
-				? apiUrl
-				: path.join(rootUsingCwd, apiUrl);
+	if (!plan.allowNetworkFetch) {
+		log.log(`📌 Loading pinned snapshot for ${apiName}...`);
+		spec = loadVerifiedSnapshotSpec(apiName, apiSource);
+	} else {
+		// Helper function to check if path is a URL or local file
+		const isUrl = (str: string): boolean => {
+			return str.startsWith("http://") || str.startsWith("https://");
+		};
 
-			log.log(`📂 Reading local OpenAPI spec from: ${filePath}`);
+		// Fetch spec from URL or read from local file
+		let specData: any;
+		try {
+			if (isUrl(apiUrl)) {
+				// Fetch from URL
+				const authConfig = buildAuthConfig(specAuth);
+				const specResponse = await apiClient.get(apiUrl, authConfig);
+				specData = specResponse.data;
+			} else {
+				// Read from local file
+				const filePath = path.isAbsolute(apiUrl)
+					? apiUrl
+					: path.join(rootUsingCwd, apiUrl);
 
-			const fileContent = await fs.promises.readFile(filePath, "utf-8");
-			specData = fileContent;
-		}
-	} catch (error: any) {
-		if (
-			!(
-				process.env.NODE_ENV &&
-				["production", "prod", "test", "staging"].includes(process.env.NODE_ENV)
-			)
-		) {
-			log.error(`Failed to load OpenAPI spec for ${apiName}:`, error);
-		}
-		if (error instanceof SpecFetchError) {
+				log.log(`📂 Reading local OpenAPI spec from: ${filePath}`);
+
+				const fileContent = await fs.promises.readFile(filePath, "utf-8");
+				specData = fileContent;
+			}
+		} catch (error: any) {
+			if (
+				!(
+					process.env.NODE_ENV &&
+					["production", "prod", "test", "staging"].includes(process.env.NODE_ENV)
+				)
+			) {
+				log.error(`Failed to load OpenAPI spec for ${apiName}:`, error);
+			}
+			if (error instanceof SpecFetchError) {
+				throw error;
+			}
+			if (typeof error?.message === "string" && error.message.includes("referenced in openapi-sync config is not set")) {
+				throw error;
+			}
+			if (isUrl(apiUrl)) {
+				const status = error?.response?.status;
+				throw new SpecFetchError(apiUrl, error, status);
+			}
 			throw error;
 		}
-		if (typeof error?.message === "string" && error.message.includes("referenced in openapi-sync config is not set")) {
-			throw error;
-		}
-		if (isUrl(apiUrl)) {
-			const status = error?.response?.status;
-			throw new SpecFetchError(apiUrl, error, status);
-		}
-		throw error;
-	}
 
-	if (!specData) {
-		return { success: false, filesWritten: [], warnings: [] };
+		if (!specData) {
+			return { success: false, filesWritten: [], warnings: [] };
+		}
+
+		const source = isJson(specData) ? specData : yamlStringToJson(specData);
+
+		// Parse the OpenAPI spec using swagger-parser with lenient parsing
+		try {
+			// Use lenient parsing by default (similar to redocly behavior)
+			spec = (await SwaggerParser.parse(source)) as IOpenApiSpec;
+		} catch (parseError) {
+			const parseErrorMessage =
+				parseError instanceof Error ? parseError.message : String(parseError);
+			throw new Error(
+				`Failed to parse OpenAPI spec for ${apiName}: ${parseErrorMessage}`,
+			);
+		}
+
+		// Verify explicit config pins (version/sha256) and --frozen lockfile match before writing
+		verifySpecPinAndLock({
+			apiName,
+			spec,
+			apiSource,
+			frozen: plan.enforceLockfile,
+		});
 	}
 
 	const writtenFiles: string[] = [];
-
-
-	const source = isJson(specData) ? specData : yamlStringToJson(specData);
-
-	// Parse the OpenAPI spec using swagger-parser with lenient parsing
-	let spec: IOpenApiSpec;
-	try {
-		// Use lenient parsing by default (similar to redocly behavior)
-		spec = (await SwaggerParser.parse(source)) as IOpenApiSpec;
-	} catch (parseError) {
-		const parseErrorMessage =
-			parseError instanceof Error ? parseError.message : String(parseError);
-		throw new Error(
-			`Failed to parse OpenAPI spec for ${apiName}: ${parseErrorMessage}`,
-		);
-	}
 
 	const folderPath = path.join(config?.folder || "", apiName);
 	const isPython = config?.language === "python";
@@ -1048,13 +1114,12 @@ const processOpenapiSync = async (
 		return type;
 	};
 
-	// compare new spec with old spec, continuing only if spec is different
-	const prevSpec = getState(apiName);
-	if (writeFiles && isEqual(prevSpec, spec)) {
-		return { success: true, filesWritten: [], warnings: [] };
-	}
-
-	if (writeFiles) {
+	// compare new spec with old spec in live mode only (frozen/snapshot never touch cache.json)
+	if (plan.usePersistentStateCache) {
+		const prevSpec = getState(apiName);
+		if (isEqual(prevSpec, spec)) {
+			return { success: true, filesWritten: [], warnings: [] };
+		}
 		setState(apiName, spec);
 	}
 
@@ -2443,7 +2508,7 @@ const processOpenapiSync = async (
 	// Store collected endpoints for client generation and inspect queries
 	storeEndpoints(apiName, collectedEndpoints);
 
-	if (!writeFiles) {
+	if (!plan.writeGeneratedFiles) {
 		return { success: true, filesWritten: [], warnings: [] };
 	}
 
@@ -2687,6 +2752,10 @@ const processOpenapiSync = async (
 				`Add it manually or check for unresolved $ref pointers in your OpenAPI spec.`,
 			);
 		}
+	}
+
+	if (plan.updateLockAndSnapshot) {
+		recordSpecLockAndSnapshot(apiName, spec, apiSource, collectedEndpoints.length);
 	}
 
 	log.info(`✅ Successfully synced ${apiName}`);

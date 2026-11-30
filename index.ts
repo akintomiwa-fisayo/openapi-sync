@@ -1,14 +1,44 @@
-import OpenapiSync from "./Openapi-sync";
+import OpenapiSync, { stopAutoSync, getAutoSyncStatus } from "./Openapi-sync";
 import path from "path";
 import fs from "fs";
 import { resetState } from "./Openapi-sync/state";
-import { IApiSource, IConfig, IConfigClientGeneration, SyncResult, ValidationResult, EndpointSummary, DoctorResult, DoctorCheckItem, PurgeOptions, PurgeResult } from "./types";
+import {
+  IApiSource,
+  IConfig,
+  IConfigClientGeneration,
+  SyncResult,
+  ValidationResult,
+  EndpointSummary,
+  DoctorResult,
+  DoctorCheckItem,
+  PurgeOptions,
+  PurgeResult,
+} from "./types";
 import {
   getStoredEndpoints,
   getAllStoredEndpoints,
 } from "./Openapi-sync/endpoint-store";
-import { generateClients, dryRunClientFiles, checkPeerDependencies, resolveClientConfigForApi } from "./Openapi-sync/client-generation";
-import { loadManifest, saveManifest, computeStalePaths, recordClientFiles, getStaleClientPaths, cleanPurgedClientPaths } from "./Openapi-sync/manifest";
+import {
+  generateClients,
+  dryRunClientFiles,
+  checkPeerDependencies,
+  resolveClientConfigForApi,
+} from "./Openapi-sync/client-generation";
+import {
+  loadManifest,
+  saveManifest,
+  computeStalePaths,
+  recordClientFiles,
+  getStaleClientPaths,
+  cleanPurgedClientPaths,
+} from "./Openapi-sync/manifest";
+import { assertLockEntriesExist } from "./Openapi-sync/lock";
+import {
+  authConfigToSpecAuth,
+  mergeApiSourceAuth,
+  resolveEffectiveClientType,
+  resolveSyncExecutionPlan,
+} from "./Openapi-sync/state-machine";
 
 import { EndpointInfo, filterEndpoints } from "./client-generators";
 import {
@@ -29,15 +59,15 @@ export { loadConfig, tryLoadConfig } from "./Openapi-sync/config-loader";
 export * from "./Openapi-sync/presets";
 export * from "./Openapi-sync/spec-auth";
 export * from "./Openapi-sync/manifest";
+export * from "./Openapi-sync/lock";
+export * from "./Openapi-sync/state-machine";
+export { stopAutoSync, getAutoSyncStatus };
+export { DiffSpecs, diffOpenApiSpecs } from "./Openapi-sync/diff";
 export * from "./Openapi-sync/cli-config";
-
-const rootUsingCwd = process.cwd();
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Internal helpers
 // ─────────────────────────────────────────────────────────────────────────────
-
-
 
 const filterAndPaginateEndpoints = (
   endpoints: EndpointInfo[],
@@ -46,13 +76,13 @@ const filterAndPaginateEndpoints = (
     pathContains?: string;
     limit?: number;
     offset?: number;
-  }
+  },
 ): EndpointInfo[] => {
   let filtered = [...endpoints];
 
   if (options?.tags && options.tags.length > 0) {
     filtered = filtered.filter((ep) =>
-      ep.tags?.some((tag) => options.tags!.includes(tag))
+      ep.tags?.some((tag) => options.tags!.includes(tag)),
     );
   }
 
@@ -61,14 +91,57 @@ const filterAndPaginateEndpoints = (
     filtered = filtered.filter((ep) => ep.path.toLowerCase().includes(needle));
   }
 
-  const offset = typeof options?.offset === "number" && options.offset >= 0 ? options.offset : 0;
-  const limit = typeof options?.limit === "number" && options.limit >= 0 ? options.limit : undefined;
+  const offset =
+    typeof options?.offset === "number" && options.offset >= 0
+      ? options.offset
+      : 0;
+  const limit =
+    typeof options?.limit === "number" && options.limit >= 0
+      ? options.limit
+      : undefined;
 
   if (offset > 0 || limit !== undefined) {
-    return filtered.slice(offset, limit === undefined ? undefined : offset + limit);
+    return filtered.slice(
+      offset,
+      limit === undefined ? undefined : offset + limit,
+    );
   }
 
   return filtered;
+};
+
+const runFrozenPreflightIfNeeded = async (
+  apiNames: string[],
+  config: IConfig,
+  auth: import("./types").ISpecAuth | undefined,
+  result: SyncResult,
+  log: ReturnType<typeof makeLogger>,
+): Promise<boolean> => {
+  if (apiNames.length <= 1) return true;
+  const preflightConfig: IConfig = {
+    ...config,
+    api: Object.fromEntries(apiNames.map((n) => [n, config.api[n]])),
+  };
+  const { validateConfig } = await import("./Openapi-sync/validate");
+  const preflight = await validateConfig({
+    config: preflightConfig,
+    frozen: true,
+    silent: true,
+    auth,
+  });
+  if (!preflight.valid) {
+    for (const [name, info] of Object.entries(preflight.apis)) {
+      if (!info.valid) {
+        const codePrefix = info.code ? `[${info.code}] ` : "";
+        const errMsg = info.error || "Frozen preflight validation failed.";
+        result.errors.push(`[${name}] ${codePrefix}${errMsg}`);
+        log.error(`❌ ${name}: ${codePrefix}${errMsg}`);
+      }
+    }
+    result.success = false;
+    return false;
+  }
+  return true;
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -118,6 +191,8 @@ export const Init = async (options?: {
   config?: import("./types").IConfig;
   cliArgs?: Record<string, any>;
   skipClientGen?: boolean;
+  frozen?: boolean;
+  useSnapshot?: boolean;
 }): Promise<SyncResult> => {
   const silent = options?.silent ?? false;
   const log = makeLogger(silent);
@@ -137,22 +212,48 @@ export const Init = async (options?: {
       throw new UnknownApiError(options.apiName, Object.keys(config.api));
     }
 
-    const apiNames = options?.apiName ? [options.apiName] : Object.keys(config.api);
+    const apiNames = options?.apiName
+      ? [options.apiName]
+      : Object.keys(config.api);
     result.apis = apiNames;
+
+    const plan = resolveSyncExecutionPlan({
+      frozen: options?.frozen,
+      useSnapshot: options?.useSnapshot,
+      writeFiles: true,
+    });
+    result.syncMode = plan.mode as "live" | "frozen" | "snapshot";
+
+    if (options?.frozen && !options?.useSnapshot) {
+      assertLockEntriesExist(apiNames);
+    }
+
+    if (plan.preflightVerifyBeforeWrite) {
+      const ok = await runFrozenPreflightIfNeeded(
+        apiNames,
+        config,
+        options?.auth,
+        result,
+        log,
+      );
+      if (!ok) return result;
+    }
 
     const refetchInterval =
       options &&
-        "refetchInterval" in options &&
-        !isNaN(options?.refetchInterval as number)
+      "refetchInterval" in options &&
+      !isNaN(options?.refetchInterval as number)
         ? options.refetchInterval
         : config.refetchInterval;
 
-    resetState();
+    if (plan.usePersistentStateCache) {
+      resetState();
+    }
 
     if (config?.clientGeneration?.enabled && config?.clientGeneration?.type) {
       const peerWarnings = checkPeerDependencies(
         config.clientGeneration.type,
-        config?.validations?.library
+        config?.validations?.library,
       );
       if (peerWarnings.length > 0) {
         result.warnings.push(...peerWarnings);
@@ -163,26 +264,25 @@ export const Init = async (options?: {
     const previousManifest = loadManifest();
     const newManifest: Record<string, any> = { ...previousManifest };
 
-    const runClientGenIfNeeded = async (endpoints: EndpointInfo[], apiName: string) => {
+    const runClientGenIfNeeded = async (
+      endpoints: EndpointInfo[],
+      apiName: string,
+    ) => {
       if (options?.skipClientGen) {
         return;
       }
       if (config?.clientGeneration?.enabled && endpoints.length > 0) {
         const folderPath = config?.folder ?? "";
         const currentConfigType = config.clientGeneration?.type;
-        const recordedConfigType = previousManifest.configClientTypes?.[apiName];
+        const recordedConfigType =
+          previousManifest.configClientTypes?.[apiName];
         const lastClientType = previousManifest.clientTypes?.[apiName];
 
-        let effectiveType = currentConfigType;
-        if (lastClientType) {
-          if (recordedConfigType && currentConfigType && currentConfigType !== recordedConfigType) {
-            // User explicitly modified clientGeneration.type in openapi.config
-            effectiveType = currentConfigType;
-          } else {
-            // Respect the client type from generate-client unless config type changed
-            effectiveType = lastClientType as any;
-          }
-        }
+        const { effectiveType } = resolveEffectiveClientType({
+          configClientType: currentConfigType,
+          recordedConfigType,
+          lastClientType,
+        });
 
         if (!effectiveType) {
           return;
@@ -192,38 +292,63 @@ export const Init = async (options?: {
           {
             enabled: true,
             ...config.clientGeneration,
-            type: effectiveType,
+            type: effectiveType as IConfigClientGeneration["type"],
           },
-          apiName
+          apiName,
         );
         const clientPaths = await generateClients(
           endpoints,
           config,
           clientConfig,
           apiName,
-          path.join(rootUsingCwd, folderPath),
-          silent
+          path.join(process.cwd(), folderPath),
+          silent,
         );
         if (clientPaths && clientPaths.length > 0) {
           result.filesWritten.push(...clientPaths);
-          newManifest[apiName] = [...(newManifest[apiName] || []), ...clientPaths];
-          recordClientFiles(apiName, clientPaths, newManifest, effectiveType, currentConfigType);
+          newManifest[apiName] = [
+            ...(newManifest[apiName] || []),
+            ...clientPaths,
+          ];
+          recordClientFiles(
+            apiName,
+            clientPaths,
+            newManifest,
+            effectiveType,
+            currentConfigType,
+          );
         }
       }
     };
 
     for (let i = 0; i < apiNames.length; i += 1) {
       const apiName = apiNames[i];
-      let apiSource = config.api[apiName];
-      if (options?.auth) {
-        const url = typeof apiSource === "string" ? apiSource : apiSource.url;
-        apiSource = { url, auth: options.auth };
-      }
+      const apiSource = mergeApiSourceAuth(config.api[apiName], options?.auth);
       const apiUrl = typeof apiSource === "string" ? apiSource : apiSource.url;
 
       log.log(`\n🔄 Syncing ${apiName}...`);
       try {
-        const syncResult = await OpenapiSync(apiSource, apiName, config, refetchInterval, silent);
+        const syncOptions =
+          options?.frozen || options?.useSnapshot
+            ? { frozen: options?.frozen, useSnapshot: options?.useSnapshot }
+            : undefined;
+        const syncResult = syncOptions
+          ? await OpenapiSync(
+              apiSource,
+              apiName,
+              config,
+              refetchInterval,
+              silent,
+              true,
+              syncOptions,
+            )
+          : await OpenapiSync(
+              apiSource,
+              apiName,
+              config,
+              refetchInterval,
+              silent,
+            );
 
         if (syncResult && syncResult.filesWritten) {
           result.filesWritten.push(...syncResult.filesWritten);
@@ -237,7 +362,7 @@ export const Init = async (options?: {
         }
         if (syncResult && syncResult.warnings) {
           result.warnings.push(...syncResult.warnings);
-          syncResult.warnings.forEach(w => log.warn(`⚠️  ${w}`));
+          syncResult.warnings.forEach((w) => log.warn(`⚠️  ${w}`));
         }
 
         const endpoints = getStoredEndpoints(apiName);
@@ -252,17 +377,45 @@ export const Init = async (options?: {
             err.message.toLowerCase().includes("unauthorized") ||
             err.message.toLowerCase().includes("forbidden"));
 
-        if (isAuthError && (options?.promptAuth || process.stdin.isTTY) && !options?.silent) {
+        if (
+          isAuthError &&
+          (options?.promptAuth || process.stdin.isTTY) &&
+          !options?.silent
+        ) {
           const { promptForAuth } = await import("./Openapi-sync/auth-prompt");
           const overrideAuthConfig = await promptForAuth(apiName, apiUrl);
 
           if (overrideAuthConfig) {
-            const promptedSource: IApiSource = {
-              url: apiUrl,
-              auth: { type: "custom", headers: (overrideAuthConfig.headers as Record<string, string>) || {} },
-            };
+            const promptedAuth = authConfigToSpecAuth(overrideAuthConfig);
+            const promptedSource: IApiSource = mergeApiSourceAuth(
+              apiSource,
+              promptedAuth,
+            );
             try {
-              const retryResult = await OpenapiSync(promptedSource, apiName, config, refetchInterval, silent);
+              const syncOptions =
+                options?.frozen || options?.useSnapshot
+                  ? {
+                      frozen: options?.frozen,
+                      useSnapshot: options?.useSnapshot,
+                    }
+                  : undefined;
+              const retryResult = syncOptions
+                ? await OpenapiSync(
+                    promptedSource,
+                    apiName,
+                    config,
+                    refetchInterval,
+                    silent,
+                    true,
+                    syncOptions,
+                  )
+                : await OpenapiSync(
+                    promptedSource,
+                    apiName,
+                    config,
+                    refetchInterval,
+                    silent,
+                  );
               if (retryResult && retryResult.filesWritten) {
                 result.filesWritten.push(...retryResult.filesWritten);
                 newManifest[apiName] = retryResult.filesWritten;
@@ -275,7 +428,7 @@ export const Init = async (options?: {
               }
               if (retryResult && retryResult.warnings) {
                 result.warnings.push(...retryResult.warnings);
-                retryResult.warnings.forEach(w => log.warn(`⚠️  ${w}`));
+                retryResult.warnings.forEach((w) => log.warn(`⚠️  ${w}`));
               }
               const endpoints = getStoredEndpoints(apiName);
               result.endpointCount += endpoints.length;
@@ -283,18 +436,25 @@ export const Init = async (options?: {
               await runClientGenIfNeeded(endpoints, apiName);
             } catch (retryErr) {
               const errCode = (retryErr as any)?.code;
-              const codePrefix = errCode && !String(retryErr).includes(errCode) ? `[${errCode}] ` : "";
-              const msg2 = retryErr instanceof Error ? retryErr.message : String(retryErr);
+              const codePrefix =
+                errCode && !String(retryErr).includes(errCode)
+                  ? `[${errCode}] `
+                  : "";
+              const msg2 =
+                retryErr instanceof Error ? retryErr.message : String(retryErr);
               result.errors.push(`[${apiName}] ${codePrefix}${msg2}`);
               log.error(`❌ ${apiName}: ${codePrefix}${msg2}`);
             }
           } else {
             log.warn(`⚠️  Skipping ${apiName} — auth cancelled.`);
-            result.warnings.push(`[${apiName}] Skipped — auth cancelled by user.`);
+            result.warnings.push(
+              `[${apiName}] Skipped — auth cancelled by user.`,
+            );
           }
         } else {
           const errCode = (err as any)?.code;
-          const codePrefix = errCode && !String(err).includes(errCode) ? `[${errCode}] ` : "";
+          const codePrefix =
+            errCode && !String(err).includes(errCode) ? `[${errCode}] ` : "";
           const msg = err instanceof Error ? err.message : String(err);
           result.errors.push(`[${apiName}] ${codePrefix}${msg}`);
           log.error(`❌ ${apiName}: ${codePrefix}${msg}`);
@@ -309,12 +469,12 @@ export const Init = async (options?: {
           k !== "clients" &&
           k !== "staleClients" &&
           k !== "clientTypes" &&
-          k !== "configClientTypes"
+          k !== "configClientTypes",
       ),
       ...apiNames,
     ]);
     const activeClientsSet = new Set(
-      Object.values(newManifest.clients || {}).flat() as string[]
+      Object.values(newManifest.clients || {}).flat() as string[],
     );
 
     for (const apiName of allKnownApis) {
@@ -330,18 +490,25 @@ export const Init = async (options?: {
     if (uniqueStalePaths.length > 0) {
       result.stalePaths = uniqueStalePaths;
       if (!silent) {
-        log.warn(`\n⚠️  ${uniqueStalePaths.length} stale file(s) detected. Run \`npx openapi-sync purge\` to remove them.`);
-        uniqueStalePaths.forEach(p => log.warn(`   ${p}`));
+        log.warn(
+          `\n⚠️  ${uniqueStalePaths.length} stale file(s) detected. Run \`npx openapi-sync purge\` to remove them.`,
+        );
+        uniqueStalePaths.forEach((p) => log.warn(`   ${p}`));
       }
     }
-    saveManifest(newManifest);
+    if (!options?.frozen || result.errors.length === 0) {
+      saveManifest(newManifest);
+    }
 
     result.success = result.errors.length === 0;
     return result;
   } catch (err) {
+    const errCode = (err as any)?.code;
+    const codePrefix =
+      errCode && !String(err).includes(errCode) ? `[${errCode}] ` : "";
     const msg = err instanceof Error ? err.message : String(err);
-    result.errors.push(msg);
-    log.error(`❌ Fatal error: ${msg}`);
+    result.errors.push(`${codePrefix}${msg}`);
+    log.error(`❌ Fatal error: ${codePrefix}${msg}`);
     return result;
   }
 };
@@ -364,13 +531,17 @@ export const Purge = async (options?: PurgeOptions): Promise<PurgeResult> => {
   let stalePaths = syncResult.stalePaths || [];
 
   if (options?.apiName) {
-    stalePaths = stalePaths.filter(p => p.includes(`/${options.apiName}/`));
+    const escapedApi = options.apiName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const apiSegmentRegex = new RegExp(`[\\\\/]${escapedApi}[\\\\/]`);
+    stalePaths = stalePaths.filter((p) => apiSegmentRegex.test(p));
   }
 
   const deleted: string[] = [];
   const errors: string[] = [];
   const isDryRun = Boolean(options?.dryRun);
-  const shouldDelete = Boolean((options?.deleteFiles || options?.yes) && !isDryRun);
+  const shouldDelete = Boolean(
+    (options?.deleteFiles || options?.yes) && !isDryRun,
+  );
 
   if (shouldDelete) {
     for (const p of stalePaths) {
@@ -389,7 +560,9 @@ export const Purge = async (options?: PurgeOptions): Promise<PurgeResult> => {
       const deletedSet = new Set(deleted);
       for (const key of Object.keys(updatedManifest)) {
         if (Array.isArray(updatedManifest[key])) {
-          updatedManifest[key] = updatedManifest[key].filter((p: string) => !deletedSet.has(p));
+          updatedManifest[key] = updatedManifest[key].filter(
+            (p: string) => !deletedSet.has(p),
+          );
         }
       }
       saveManifest(updatedManifest);
@@ -465,6 +638,8 @@ export const GenerateClient = async (options: {
   useCache?: boolean;
   auth?: import("./types").ISpecAuth;
   cliArgs?: Record<string, any>;
+  frozen?: boolean;
+  useSnapshot?: boolean;
 }): Promise<SyncResult> => {
   const silent = options.silent ?? false;
   const log = makeLogger(silent);
@@ -498,8 +673,34 @@ export const GenerateClient = async (options: {
       }
     }
 
+    const plan = resolveSyncExecutionPlan({
+      frozen: options.frozen,
+      useSnapshot: options.useSnapshot,
+      writeFiles: true,
+      useCache: options.useCache,
+    });
+    result.syncMode = plan.mode as "live" | "frozen" | "snapshot";
+
+    if (options.frozen && !options.useSnapshot) {
+      assertLockEntriesExist(apiNames);
+    }
+
+    if (plan.preflightVerifyBeforeWrite) {
+      const ok = await runFrozenPreflightIfNeeded(
+        apiNames,
+        config,
+        options.auth,
+        result,
+        log,
+      );
+      if (!ok) return result;
+    }
+
     // Validate peer dependencies
-    const peerWarnings = checkPeerDependencies(options.type, config?.validations?.library);
+    const peerWarnings = checkPeerDependencies(
+      options.type,
+      config?.validations?.library,
+    );
     if (peerWarnings.length > 0) {
       result.warnings.push(...peerWarnings);
       peerWarnings.forEach((w) => log.warn(`⚠️  ${w}`));
@@ -507,24 +708,36 @@ export const GenerateClient = async (options: {
 
     // Sync APIs to collect endpoints
     log.log("🔄 Syncing OpenAPI specifications...");
-    if (!options.useCache) {
+    if (plan.usePersistentStateCache && !plan.allowEndpointCacheReuse) {
       resetState();
     }
     for (const apiName of apiNames) {
-      let apiSource = config.api[apiName];
-      if (options?.auth) {
-        const url = typeof apiSource === "string" ? apiSource : apiSource.url;
-        apiSource = { url, auth: options.auth };
-      }
+      const apiSource = mergeApiSourceAuth(config.api[apiName], options?.auth);
       const cachedEndpoints = getStoredEndpoints(apiName);
-      const shouldUseCache = Boolean(options.useCache && cachedEndpoints.length > 0);
+      const shouldUseCache = Boolean(
+        plan.allowEndpointCacheReuse && cachedEndpoints.length > 0,
+      );
 
       if (shouldUseCache) {
         log.log(`♻️ Using cached endpoints for ${apiName}`);
         continue;
       }
 
-      const syncResult = await OpenapiSync(apiSource, apiName, config, undefined, silent);
+      const syncOptions =
+        options.frozen || options.useSnapshot
+          ? { frozen: options.frozen, useSnapshot: options.useSnapshot }
+          : undefined;
+      const syncResult = syncOptions
+        ? await OpenapiSync(
+            apiSource,
+            apiName,
+            config,
+            undefined,
+            silent,
+            true,
+            syncOptions,
+          )
+        : await OpenapiSync(apiSource, apiName, config, undefined, silent);
       if (syncResult && syncResult.warnings) {
         result.warnings.push(...syncResult.warnings);
       }
@@ -533,7 +746,6 @@ export const GenerateClient = async (options: {
         syncFilesWritten.push(...syncResult.filesWritten);
         result.filesWritten.push(...syncResult.filesWritten);
       }
-
     }
 
     // Generate clients for each API
@@ -566,34 +778,46 @@ export const GenerateClient = async (options: {
           ...(options.tags && { tags: options.tags }),
           ...(options.endpoints && { endpoints: options.endpoints }),
         },
-        apiName
+        apiName,
       );
 
       const filtered = filterEndpoints(endpoints, clientConfig);
       totalFilteredEndpointsAcrossApis += filtered.length;
 
-      log.log(`\n📋 Found ${endpoints.length} endpoint(s) (${filtered.length} matching filter) for ${apiName}`);
+      log.log(
+        `\n📋 Found ${endpoints.length} endpoint(s) (${filtered.length} matching filter) for ${apiName}`,
+      );
 
       const clientPaths = await generateClients(
         endpoints,
         config,
         clientConfig,
         apiName,
-        path.join(rootUsingCwd, folderPath),
-        silent
+        path.join(process.cwd(), folderPath),
+        silent,
       );
       clientFilesWritten.push(...clientPaths);
       result.filesWritten.push(...clientPaths);
       if (clientPaths && clientPaths.length > 0) {
-        recordClientFiles(apiName, clientPaths, undefined, options.type, config?.clientGeneration?.type);
+        recordClientFiles(
+          apiName,
+          clientPaths,
+          undefined,
+          options.type,
+          config?.clientGeneration?.type,
+        );
       }
     }
 
     log.log("\n✨ All clients generated successfully!\n");
     result.success = result.errors.length === 0;
 
-    const hasFilter = Boolean(options.tags?.length || options.endpoints?.length);
-    result.endpointCount = hasFilter ? totalFilteredEndpointsAcrossApis : totalEndpointsAcrossApis;
+    const hasFilter = Boolean(
+      options.tags?.length || options.endpoints?.length,
+    );
+    result.endpointCount = hasFilter
+      ? totalFilteredEndpointsAcrossApis
+      : totalEndpointsAcrossApis;
     result.totalEndpointCount = totalEndpointsAcrossApis;
     result.filteredEndpointCount = totalFilteredEndpointsAcrossApis;
 
@@ -606,7 +830,9 @@ export const GenerateClient = async (options: {
       },
       client: {
         filesWritten: clientFilesWritten,
-        endpointCount: hasFilter ? totalFilteredEndpointsAcrossApis : totalEndpointsAcrossApis,
+        endpointCount: hasFilter
+          ? totalFilteredEndpointsAcrossApis
+          : totalEndpointsAcrossApis,
         totalEndpointCount: totalEndpointsAcrossApis,
         filteredEndpointCount: totalFilteredEndpointsAcrossApis,
       },
@@ -614,9 +840,12 @@ export const GenerateClient = async (options: {
 
     return result;
   } catch (err) {
+    const errCode = (err as any)?.code;
+    const codePrefix =
+      errCode && !String(err).includes(errCode) ? `[${errCode}] ` : "";
     const msg = err instanceof Error ? err.message : String(err);
-    result.errors.push(msg);
-    log.error(`❌ Error: ${msg}`);
+    result.errors.push(`${codePrefix}${msg}`);
+    log.error(`❌ Error: ${codePrefix}${msg}`);
     return result;
   }
 };
@@ -652,6 +881,9 @@ export const ValidateConfig = async (options?: {
   auth?: import("./types").ISpecAuth;
   config?: import("./types").IConfig;
   cliArgs?: Record<string, any>;
+  frozen?: boolean;
+  useSnapshot?: boolean;
+  failOnBreaking?: boolean;
 }): Promise<ValidationResult> => {
   const { validateConfig } = await import("./Openapi-sync/validate");
   return validateConfig(options);
@@ -711,13 +943,11 @@ export const ListEndpoints = async (options?: {
     }
 
     for (const apiName of apiNames) {
-      let apiSource = config.api[apiName];
-      if (options?.auth) {
-        const url = typeof apiSource === "string" ? apiSource : apiSource.url;
-        apiSource = { url, auth: options.auth };
-      }
+      const apiSource = mergeApiSourceAuth(config.api[apiName], options?.auth);
       const cachedEndpoints = getStoredEndpoints(apiName);
-      const shouldUseCache = Boolean(options?.useCache && cachedEndpoints.length > 0);
+      const shouldUseCache = Boolean(
+        options?.useCache && cachedEndpoints.length > 0,
+      );
 
       if (shouldUseCache) {
         log.log(`♻️ Using cached endpoints for ${apiName}...`);
@@ -774,7 +1004,9 @@ export const GetEndpointDetails = async (options?: {
 
   try {
     if (!options?.operationId && !options?.name) {
-      throw new Error("Provide either operationId or name to look up endpoint details.");
+      throw new Error(
+        "Provide either operationId or name to look up endpoint details.",
+      );
     }
 
     const config = loadConfig(undefined, options?.cliArgs);
@@ -789,19 +1021,18 @@ export const GetEndpointDetails = async (options?: {
     const queryOpId = options?.operationId?.trim();
     const queryName = options?.name?.trim();
     const queryTarget = (queryOpId || queryName || "").toLowerCase();
-    const normalize = (s?: string) => (s || "").toLowerCase().replace(/[-_/\s]/g, "");
+    const normalize = (s?: string) =>
+      (s || "").toLowerCase().replace(/[-_/\s]/g, "");
     const normTarget = normalize(queryOpId || queryName);
 
     for (const apiName of apiNames) {
-      let apiSource = config.api[apiName];
-      if (options?.auth) {
-        const url = typeof apiSource === "string" ? apiSource : apiSource.url;
-        apiSource = { url, auth: options.auth };
-      }
+      const apiSource = mergeApiSourceAuth(config.api[apiName], options?.auth);
       let endpoints = getStoredEndpoints(apiName);
 
       if (endpoints.length === 0) {
-        log.log(`🔍 Fetching spec for ${apiName} to locate endpoint details...`);
+        log.log(
+          `🔍 Fetching spec for ${apiName} to locate endpoint details...`,
+        );
         await OpenapiSync(apiSource, apiName, config, undefined, silent, false);
         endpoints = getStoredEndpoints(apiName);
       }
@@ -834,7 +1065,10 @@ export const GetEndpointDetails = async (options?: {
       // 4. Normalized match (ignoring hyphens, underscores, slashes)
       if (!match) {
         match = endpoints.find((ep) => {
-          return normalize(ep.operationId) === normTarget || normalize(ep.name) === normTarget;
+          return (
+            normalize(ep.operationId) === normTarget ||
+            normalize(ep.name) === normTarget
+          );
         });
       }
 
@@ -846,7 +1080,8 @@ export const GetEndpointDetails = async (options?: {
       }
     }
 
-    const target = options?.operationId || options?.name || "requested endpoint";
+    const target =
+      options?.operationId || options?.name || "requested endpoint";
     throw new Error(`No endpoint found for ${target}`);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -858,7 +1093,7 @@ export const GetEndpointDetails = async (options?: {
 export const extractTypeDeclaration = (
   content: string,
   targetName: string,
-  isPython: boolean = false
+  isPython: boolean = false,
 ): string | null => {
   if (!content || !targetName) return null;
 
@@ -895,7 +1130,7 @@ export const extractTypeDeclaration = (
   const escapedName = targetName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const declStartRegex = new RegExp(
     `(?:\\/\\*\\*[\\s\\S]*?\\*\\/\\s*)?export\\s+(?:type|interface|class|enum)\\s+${escapedName}\\b`,
-    "g"
+    "g",
   );
 
   const match = declStartRegex.exec(content);
@@ -965,7 +1200,9 @@ export const extractTypeDeclaration = (
     }
   }
 
-  const rawDeclaration = (endIndex !== -1 ? rest.slice(0, endIndex) : rest).trim();
+  const rawDeclaration = (
+    endIndex !== -1 ? rest.slice(0, endIndex) : rest
+  ).trim();
   return rawDeclaration;
 };
 
@@ -983,13 +1220,18 @@ export const ReadGeneratedType = async (options: {
   try {
     const config = loadConfig(undefined, options.cliArgs);
     const availableApis = Object.keys(config.api);
-    const apiName = options.apiName || (availableApis.length === 1 ? availableApis[0] : "");
+    const apiName =
+      options.apiName || (availableApis.length === 1 ? availableApis[0] : "");
 
     if (!apiName || !config.api[apiName]) {
       throw new UnknownApiError(apiName || "(not specified)", availableApis);
     }
 
-    const apiFolder = path.resolve(process.cwd(), config?.folder ?? "", apiName);
+    const apiFolder = path.resolve(
+      process.cwd(),
+      config?.folder ?? "",
+      apiName,
+    );
     const candidateFiles: string[] = [];
 
     // 1. Check direct candidate paths
@@ -1014,15 +1256,16 @@ export const ReadGeneratedType = async (options: {
           const results: string[] = [];
           const entries: any[] = fs.readdirSync(dir, { withFileTypes: true });
           for (const entry of entries) {
-            const entryName: string = typeof entry === "string" ? entry : (entry?.name || "");
+            const entryName: string =
+              typeof entry === "string" ? entry : entry?.name || "";
             const fullPath = path.join(dir, entryName);
-            const isDir = typeof entry?.isDirectory === "function" ? entry.isDirectory() : false;
+            const isDir =
+              typeof entry?.isDirectory === "function"
+                ? entry.isDirectory()
+                : false;
             if (isDir) {
               results.push(...collectCandidateFiles(fullPath));
-            } else if (
-              entryName.endsWith(".ts") ||
-              entryName.endsWith(".py")
-            ) {
+            } else if (entryName.endsWith(".ts") || entryName.endsWith(".py")) {
               results.push(fullPath);
             }
           }
@@ -1046,8 +1289,20 @@ export const ReadGeneratedType = async (options: {
 
     // Sort candidate files: shared types first, then types files, then index, then others
     candidateFiles.sort((a, b) => {
-      const aScore = a.includes("shared") ? 3 : a.includes("types") ? 2 : a.includes("index") ? 1 : 0;
-      const bScore = b.includes("shared") ? 3 : b.includes("types") ? 2 : b.includes("index") ? 1 : 0;
+      const aScore = a.includes("shared")
+        ? 3
+        : a.includes("types")
+          ? 2
+          : a.includes("index")
+            ? 1
+            : 0;
+      const bScore = b.includes("shared")
+        ? 3
+        : b.includes("types")
+          ? 2
+          : b.includes("index")
+            ? 1
+            : 0;
       return bScore - aScore;
     });
 
@@ -1153,5 +1408,3 @@ export {
 
 export { resolveClientConfigForApi } from "./Openapi-sync/client-generation";
 export { resolveEndpointReturnType } from "./client-generators";
-
-

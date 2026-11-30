@@ -1,71 +1,93 @@
+"use client";
+
+import { useState } from "react";
 import Link from "next/link";
-import { FiArrowRight, FiGithub, FiPackage } from "react-icons/fi";
+import { FiCheck, FiCopy, FiArrowUpRight } from "react-icons/fi";
 import routes from "@/lib/routes";
 
 export default function CTA() {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = () => {
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      navigator.clipboard.writeText("npx openapi-sync init");
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    }
+  };
+
   return (
-    <section className="py-20 px-4 sm:px-6 lg:px-8 bg-gradient-to-br from-red-600 via-red-700 to-rose-600 dark:from-red-900 dark:via-red-950 dark:to-rose-900">
-      <div className="max-w-5xl mx-auto text-center">
-        <h2 className="text-4xl sm:text-5xl font-bold text-white mb-6">
-          Ready to Sync Your API?
-        </h2>
-        <p className="text-xl text-red-100 mb-12 max-w-3xl mx-auto">
-          Join thousands of developers who have streamlined their API workflow
-          with OpenAPI Sync. Generate types, fully-typed API clients, validation
-          schemas, and comprehensive documentation in less than 5 minutes—now
-          with v6.6.1 extensible ApiClient, custom return types, and agent workflow improvements.
-        </p>
+    <section className="border-t-[3px] border-t-[var(--accent)] bg-[#141413] text-[#F5F3EE] dark:bg-[#181816]">
+      <div className="mx-auto grid max-w-[1360px] grid-cols-1 items-center gap-10 px-4 py-16 sm:px-6 lg:grid-cols-12 lg:px-8 lg:py-20">
+        {/* Left Copy */}
+        <div className="lg:col-span-7">
+          <div className="mb-3 font-mono text-xs font-semibold uppercase tracking-[0.12em] text-[var(--accent)]">
+            06 / SHIP WITHOUT DRIFT
+          </div>
+          <h2 className="font-display text-3xl font-extrabold leading-[1.04] tracking-[-0.03em] text-[#FDFCF9] sm:text-4xl lg:text-[2.75rem]">
+            Keep your specs, types, and clients locked together.
+          </h2>
+          <p className="mt-4 max-w-2xl text-base leading-relaxed text-[#B5B0A6]">
+            Initialize a typed configuration in seconds, commit your snapshot
+            lockfile, and let OpenAPI Sync guard every contract change across
+            humans, CI pipelines, and MCP-enabled agents.
+          </p>
+        </div>
 
-        {/* CTA Buttons */}
-        <div className="flex flex-col sm:flex-row items-center justify-center space-y-4 sm:space-y-0 sm:space-x-4 mb-12">
-          <Link
-            href={"/#installation"}
-            className="w-full sm:w-auto bg-white text-red-600 px-8 py-4 rounded-lg font-semibold hover:bg-gray-100 transition-all shadow-lg hover:shadow-xl flex items-center justify-center space-x-2"
-          >
-            <FiPackage />
-            <span>Install Now</span>
-            <FiArrowRight />
-          </Link>
+        {/* Right Actions */}
+        <div className="flex flex-col gap-3.5 lg:col-span-5">
+          <div className="flex items-center justify-between rounded-[2px] border border-[#3D3C36] bg-[#0C0C0B]">
+            <div className="flex min-w-0 items-center gap-2.5 px-4 py-3 font-mono text-sm">
+              <span className="select-none text-[var(--accent)]">$</span>
+              <code className="truncate text-[#EBE8DF]">
+                npx openapi-sync init
+              </code>
+            </div>
+            <button
+              type="button"
+              onClick={handleCopy}
+              className="flex shrink-0 items-center gap-1.5 border-l border-[#3D3C36] bg-[#1F1F1C] px-3.5 py-3 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#EBE8DF] transition-colors hover:bg-[#EBE8DF] hover:text-[#141413]"
+              aria-label="Copy npx openapi-sync init"
+            >
+              {copied ? (
+                <>
+                  <FiCheck className="h-3.5 w-3.5 text-[#8FD19E]" />
+                  <span>COPIED</span>
+                </>
+              ) : (
+                <>
+                  <FiCopy className="h-3.5 w-3.5" />
+                  <span>COPY</span>
+                </>
+              )}
+            </button>
+          </div>
+
+          <div className="flex flex-wrap gap-3">
+            <Link
+              href={routes.docs().url}
+              className="inline-flex flex-1 items-center justify-center rounded-[2px] border border-[var(--accent)] bg-[var(--accent)] px-5 py-3 font-mono text-xs font-semibold uppercase tracking-[0.08em] text-[#FDFCF9] transition-colors hover:border-[var(--accent-hover)] hover:bg-[var(--accent-hover)]"
+            >
+              Read Documentation →
+            </Link>
+            <a
+              href="https://github.com/akintomiwa-fisayo/openapi-sync"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center gap-1.5 rounded-[2px] border border-[#52504A] bg-transparent px-5 py-3 font-mono text-xs font-semibold uppercase tracking-[0.08em] text-[#EBE8DF] transition-colors hover:border-[#EBE8DF] hover:bg-[#EBE8DF] hover:text-[#141413]"
+            >
+              <span>View on GitHub</span>
+              <FiArrowUpRight className="h-3.5 w-3.5" />
+            </a>
+          </div>
+
           <a
-            href="https://github.com/akintomiwa-fisayo/openapi-sync"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="w-full sm:w-auto bg-red-800 text-white px-8 py-4 rounded-lg font-semibold hover:bg-red-900 transition-all flex items-center justify-center space-x-2"
+            href="/llms.txt"
+            className="inline-flex items-center gap-1 self-start font-mono text-[11px] text-[#9E998E] transition-colors hover:text-[#FDFCF9]"
           >
-            <FiGithub />
-            <span>Star on GitHub</span>
+            <span>Agent discovery: /llms.txt</span>
+            <FiArrowUpRight className="h-3 w-3" />
           </a>
-        </div>
-
-        {/* Quick Command */}
-        <div className="bg-black/20 backdrop-blur-sm rounded-lg p-6 border border-white/10">
-          <p className="text-red-100 text-sm mb-2">Quick Start</p>
-          <code className="text-white text-lg font-mono">npx openapi-sync</code>
-        </div>
-
-        {/* Features Highlight */}
-        <div className="mt-16 grid grid-cols-1 md:grid-cols-3 gap-6 text-left">
-          <div className="bg-white/10 backdrop-blur-sm rounded-lg p-6 border border-white/20">
-            <div className="text-3xl mb-3">⚡</div>
-            <h3 className="text-white font-semibold mb-2">Lightning Fast</h3>
-            <p className="text-red-100 text-sm">
-              Generate thousands of types in seconds with optimized performance
-            </p>
-          </div>
-          <div className="bg-white/10 backdrop-blur-sm rounded-lg p-6 border border-white/20">
-            <div className="text-3xl mb-3">🔒</div>
-            <h3 className="text-white font-semibold mb-2">Type Safe</h3>
-            <p className="text-red-100 text-sm">
-              100% TypeScript with full type safety and IntelliSense support
-            </p>
-          </div>
-          <div className="bg-white/10 backdrop-blur-sm rounded-lg p-6 border border-white/20">
-            <div className="text-3xl mb-3">🎯</div>
-            <h3 className="text-white font-semibold mb-2">Zero Config</h3>
-            <p className="text-red-100 text-sm">
-              Works out of the box with sensible defaults, customize when needed
-            </p>
-          </div>
         </div>
       </div>
     </section>

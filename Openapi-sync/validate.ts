@@ -5,9 +5,15 @@ import SwaggerParser from "@apidevtools/swagger-parser";
 import { IApiSource, IConfig, ISpecAuth, ValidationResult } from "../types";
 import { isJson, yamlStringToJson } from "../helpers";
 import { buildAuthConfig, extractApiUrl, extractApiAuth } from "./spec-auth";
-import { SpecFetchError } from "../errors";
-
-const rootUsingCwd = process.cwd();
+import { SpecFetchError, stripErrorRecovery } from "../errors";
+import {
+  countSpecOperations,
+  loadSpecSnapshot,
+  loadVerifiedSnapshotSpec,
+  verifySpecPinAndLock,
+} from "./lock";
+import { diffOpenApiSpecs } from "./diff";
+import { mergeApiSourceAuth } from "./state-machine";
 
 import { tryLoadConfig } from "./config-loader";
 import { makeLogger } from "../logger";
@@ -38,7 +44,13 @@ const loadConfigForValidation = (cliArgs?: Record<string, any>): {
  */
 const validateSpec = async (
   apiSource: IApiSource,
-  apiName: string
+  apiName: string,
+  options?: {
+    frozen?: boolean;
+    useSnapshot?: boolean;
+    failOnBreaking?: boolean;
+    config?: IConfig;
+  }
 ): Promise<{
   endpointCount: number;
   error?: string;
@@ -46,63 +58,157 @@ const validateSpec = async (
   status?: number;
   url?: string;
   recovery?: string;
+  specVersion?: string;
+  sha256?: string;
+  lockStatus?: "matched" | "drifted" | "unlocked";
+  breakingChanges?: number;
 }> => {
   let specData: any;
   const apiUrl = extractApiUrl(apiSource);
+  let spec: any;
 
-  try {
-    const specAuth = extractApiAuth(apiSource);
-    const isUrl =
-      apiUrl.startsWith("http://") || apiUrl.startsWith("https://");
-
-    if (isUrl) {
-      const authConfig = buildAuthConfig(specAuth);
-      const response = await axios.get(apiUrl, { timeout: 15000, ...authConfig });
-      specData = response.data;
-    } else {
-      const filePath = path.isAbsolute(apiUrl)
-        ? apiUrl
-        : path.join(rootUsingCwd, apiUrl);
-      const content = await fs.promises.readFile(filePath, "utf-8");
-      specData = content;
-    }
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    const isUrl = apiUrl.startsWith("http://") || apiUrl.startsWith("https://");
-    if (isUrl) {
-      const fetchErr = new SpecFetchError(apiUrl, err);
+  if (options?.useSnapshot) {
+    try {
+      spec = loadVerifiedSnapshotSpec(apiName, apiSource);
+    } catch (err: any) {
       return {
         endpointCount: 0,
-        error: `Could not fetch/read spec: ${msg}`,
-        code: fetchErr.code,
-        status: fetchErr.status,
+        error: err?.message || String(err),
+        code: err?.code,
         url: apiUrl,
-        recovery: fetchErr.recovery,
+        recovery: err?.recovery,
       };
     }
-    return { endpointCount: 0, error: `Could not fetch/read spec: ${msg}` };
-  }
+  } else {
+    try {
+      const specAuth = extractApiAuth(apiSource);
+      const isUrl =
+        apiUrl.startsWith("http://") || apiUrl.startsWith("https://");
 
-  let spec: any;
-  try {
-    const source = isJson(specData) ? specData : yamlStringToJson(specData);
-    spec = await SwaggerParser.parse(source);
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    return { endpointCount: 0, error: `Could not parse spec: ${msg}` };
+      if (isUrl) {
+        const authConfig = buildAuthConfig(specAuth);
+        const response = await axios.get(apiUrl, { timeout: 15000, ...authConfig });
+        specData = response.data;
+      } else {
+        const filePath = path.isAbsolute(apiUrl)
+          ? apiUrl
+          : path.join(process.cwd(), apiUrl);
+        const content = await fs.promises.readFile(filePath, "utf-8");
+        specData = content;
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const isUrl = apiUrl.startsWith("http://") || apiUrl.startsWith("https://");
+      if (isUrl) {
+        const fetchErr = new SpecFetchError(apiUrl, err);
+        return {
+          endpointCount: 0,
+          error: `Could not fetch/read spec: ${msg}`,
+          code: fetchErr.code,
+          status: fetchErr.status,
+          url: apiUrl,
+          recovery: fetchErr.recovery,
+        };
+      }
+      return { endpointCount: 0, error: `Could not fetch/read spec: ${msg}` };
+    }
+
+    try {
+      const source = isJson(specData) ? specData : yamlStringToJson(specData);
+      spec = await SwaggerParser.parse(source);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return { endpointCount: 0, error: `Could not parse spec: ${msg}` };
+    }
   }
 
   // Count endpoints
-  let endpointCount = 0;
-  const paths = spec?.paths || {};
-  for (const pathKey of Object.keys(paths)) {
-    const methods = ["get", "post", "put", "patch", "delete", "head", "options", "trace"];
-    for (const method of methods) {
-      if (paths[pathKey]?.[method]) endpointCount++;
+  const endpointCount = countSpecOperations(spec);
+
+  // Optional breaking-change check against baseline snapshot (computed even if pin/frozen check fails)
+  let breakingChanges: number | undefined;
+  let breakingSummary: string | undefined;
+  if (options?.failOnBreaking) {
+    const baseline = loadSpecSnapshot(apiName);
+    if (baseline) {
+      const diff = diffOpenApiSpecs(baseline, spec, { config: options.config });
+      breakingChanges = diff.breakingCount;
+      if (diff.breakingCount > 0) {
+        breakingSummary = diff.changes
+          .filter((c) => c.severity === "breaking")
+          .slice(0, 5)
+          .map((c) => c.message)
+          .join("; ");
+      }
     }
   }
 
-  return { endpointCount };
+  // Verify explicit config pins (version / sha256) and --frozen lockfile
+  let verification: ReturnType<typeof verifySpecPinAndLock>;
+  try {
+    verification = verifySpecPinAndLock({
+      apiName,
+      spec,
+      apiSource,
+      frozen: Boolean(options?.frozen),
+    });
+  } catch (err: any) {
+    const baseError = stripErrorRecovery(err);
+    const errorWithDiff =
+      breakingChanges !== undefined && breakingChanges > 0 && breakingSummary
+        ? `${baseError} (${breakingChanges} breaking change(s): ${breakingSummary})`
+        : baseError;
+    return {
+      endpointCount,
+      error: errorWithDiff,
+      code: err?.code || "SPEC_PIN_MISMATCH",
+      url: apiUrl,
+      ...(err?.recovery && { recovery: err.recovery }),
+      specVersion: err?.actualVersion,
+      sha256: err?.actualSha256,
+      lockStatus: err?.code === "SPEC_LOCK_MISSING" ? "unlocked" : "drifted",
+      ...(breakingChanges !== undefined && { breakingChanges }),
+    };
+  }
+
+  if (options?.failOnBreaking) {
+    if (breakingChanges === undefined) {
+      return {
+        endpointCount,
+        error: `No baseline snapshot found for "${apiName}" to check breaking changes.`,
+        code: "SPEC_LOCK_MISSING",
+        url: apiUrl,
+        recovery:
+          "Run `npx openapi-sync` locally to record .openapi-sync/snapshots/, then commit it.",
+        specVersion: verification.specVersion,
+        sha256: verification.sha256,
+        lockStatus: verification.lockStatus,
+      };
+    }
+
+    if (breakingChanges > 0) {
+      return {
+        endpointCount,
+        error: `Detected ${breakingChanges} breaking contract change(s) for "${apiName}": ${breakingSummary}`,
+        code: "BREAKING_SPEC_CHANGE",
+        url: apiUrl,
+        recovery:
+          "Run `npx openapi-sync diff` to review all breaking changes before updating the client.",
+        specVersion: verification.specVersion,
+        sha256: verification.sha256,
+        lockStatus: verification.lockStatus,
+        breakingChanges,
+      };
+    }
+  }
+
+  return {
+    endpointCount,
+    specVersion: verification.specVersion,
+    sha256: verification.sha256,
+    lockStatus: verification.lockStatus,
+    ...(breakingChanges !== undefined && { breakingChanges }),
+  };
 };
 
 /**
@@ -124,6 +230,9 @@ export const validateConfig = async (options?: {
   auth?: ISpecAuth;
   config?: IConfig;
   cliArgs?: Record<string, any>;
+  frozen?: boolean;
+  useSnapshot?: boolean;
+  failOnBreaking?: boolean;
 }): Promise<ValidationResult> => {
   const silent = options?.silent ?? false;
   const log = makeLogger(silent);
@@ -175,26 +284,31 @@ export const validateConfig = async (options?: {
 
   await Promise.all(
     apiNames.map(async (apiName) => {
-      let apiSource = config.api[apiName];
-      if (options?.auth) {
-        const url = extractApiUrl(apiSource);
-        apiSource = { url, auth: options.auth };
-      }
+      let apiSource = mergeApiSourceAuth(config.api[apiName], options?.auth);
       const apiUrl = extractApiUrl(apiSource);
       log.log(`  🔎 ${apiName}: ${apiUrl}`);
 
-      const specResult = await validateSpec(apiSource, apiName);
+      const specResult = await validateSpec(apiSource, apiName, {
+        frozen: options?.frozen,
+        useSnapshot: options?.useSnapshot,
+        failOnBreaking: options?.failOnBreaking,
+        config: config!,
+      });
 
       if (specResult.error) {
         result.apis[apiName] = {
           valid: false,
-          endpointCount: 0,
-          operationCount: 0,
+          endpointCount: specResult.endpointCount,
+          operationCount: specResult.endpointCount,
           error: specResult.error,
           ...(specResult.code && { code: specResult.code }),
           ...(specResult.status !== undefined && { status: specResult.status }),
           ...(specResult.url && { url: specResult.url }),
           ...(specResult.recovery && { recovery: specResult.recovery }),
+          ...(specResult.specVersion && { specVersion: specResult.specVersion }),
+          ...(specResult.sha256 && { sha256: specResult.sha256 }),
+          ...(specResult.lockStatus && { lockStatus: specResult.lockStatus }),
+          ...(specResult.breakingChanges !== undefined && { breakingChanges: specResult.breakingChanges }),
         };
         log.error(`  ❌ ${apiName}: ${specResult.error}`);
         if (specResult.recovery) {
@@ -202,8 +316,18 @@ export const validateConfig = async (options?: {
         }
         allValid = false;
       } else {
-        result.apis[apiName] = { valid: true, endpointCount: specResult.endpointCount, operationCount: specResult.endpointCount };
-        log.log(`  ✅ ${apiName}: ${specResult.endpointCount} endpoint(s) found`);
+        result.apis[apiName] = {
+          valid: true,
+          endpointCount: specResult.endpointCount,
+          operationCount: specResult.endpointCount,
+          ...(specResult.specVersion && { specVersion: specResult.specVersion }),
+          ...(specResult.sha256 && { sha256: specResult.sha256 }),
+          ...(specResult.lockStatus && { lockStatus: specResult.lockStatus }),
+          ...(specResult.breakingChanges !== undefined && { breakingChanges: specResult.breakingChanges }),
+        };
+        const versionTag = specResult.specVersion ? ` v${specResult.specVersion}` : "";
+        const lockTag = options?.frozen && specResult.lockStatus === "matched" ? " [locked ✓]" : "";
+        log.log(`  ✅ ${apiName}: ${specResult.endpointCount} endpoint(s) found${versionTag}${lockTag}`);
       }
     })
   );

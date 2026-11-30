@@ -41,8 +41,11 @@ All commands support `--json` (machine-readable stdout) and exit codes:
 
 | Command | Description |
 |---------|-------------|
-| `npx openapi-sync` | Sync specs, generate types + endpoints + schemas |
-| `npx openapi-sync validate` | Validate config + specs; no files written |
+| `npx openapi-sync` | Sync specs, generate types + endpoints + schemas, and record `.openapi-sync/lock.json` + snapshot |
+| `npx openapi-sync --frozen` | Verify specs match `.openapi-sync/lock.json` and fail without writing if drifted |
+| `npx openapi-sync --use-snapshot` | Generate deterministically from `.openapi-sync/snapshots/<api>.json` |
+| `npx openapi-sync validate` | Validate config + specs; supports `--frozen`, `--use-snapshot`, `--fail-on-breaking` |
+| `npx openapi-sync diff` | Diff specs against `.openapi-sync/snapshots/` (or `--from`/`--to`); supports `--fail-on-breaking` |
 | `npx openapi-sync doctor` | Run diagnostic health check on config, network, peer deps, cache |
 | `npx openapi-sync list-endpoints` | List endpoints from a spec with optional filters/pagination; no files written |
 | `npx openapi-sync get-endpoint` | Inspect one endpoint in full detail by operationId or name |
@@ -53,17 +56,18 @@ All commands support `--json` (machine-readable stdout) and exit codes:
 
 ### Model Context Protocol (MCP) Server
 
-Run via `npx openapi-sync-mcp` or `openapi-sync-mcp`. Exposes 10 tools for AI agents:
-1. `openapi_sync_validate`: Validate config & specs without writing files (supports auth and config overrides).
-2. `openapi_sync_doctor`: Run full diagnostic health checks and return structured reports.
-3. `openapi_sync_list_endpoints`: List all endpoints with optional tag/path filters and pagination.
-4. `openapi_sync_get_endpoint_details`: Retrieve full parameter and response schemas for a specific endpoint.
-5. `openapi_sync_read_generated_type`: Read exact TypeScript declarations with optional `offset`/`maxLines` pagination.
-6. `openapi_sync_sync`: Run full sync generation.
-7. `openapi_sync_generate_client`: Generate typed Fetch/Next Fetch/Axios/React Query/SWR/RTK Query clients.
-8. `openapi_sync_init`: Create typed openapi.sync configuration without user prompts (default output folder: project root `""`).
-9. `openapi_sync_purge`: Detect and remove stale generated files (supports `dryRun` and `yes`).
-10. `openapi_sync_read_config`: Inspect active configuration file content.
+Run via `npx openapi-sync-mcp` or `openapi-sync-mcp`. Exposes 11 tools for AI agents:
+1. `openapi_sync_validate`: Validate config & specs without writing files (supports `frozen`, `useSnapshot`, `failOnBreaking`, auth, and config overrides).
+2. `openapi_sync_diff`: Compare specs against `.openapi-sync/snapshots/` (or `from`/`to`) and flag breaking contract changes.
+3. `openapi_sync_doctor`: Run full diagnostic health checks and return structured reports.
+4. `openapi_sync_list_endpoints`: List all endpoints with optional tag/path filters and pagination.
+5. `openapi_sync_get_endpoint_details`: Retrieve full parameter and response schemas for a specific endpoint.
+6. `openapi_sync_read_generated_type`: Read exact TypeScript declarations with optional `offset`/`maxLines` pagination.
+7. `openapi_sync_sync`: Run full sync generation (supports `frozen` and `useSnapshot`).
+8. `openapi_sync_generate_client`: Generate typed Fetch/Next Fetch/Axios/React Query/SWR/RTK Query clients (supports `frozen` and `useSnapshot`).
+9. `openapi_sync_init`: Create typed openapi.sync configuration without user prompts (default output folder: project root `""`).
+10. `openapi_sync_purge`: Detect and remove stale generated files (supports `dryRun` and `yes`).
+11. `openapi_sync_read_config`: Inspect active configuration file content.
 
 ### Interactive-only (requires human stdin — NOT safe for agents)
 
@@ -183,13 +187,14 @@ npx openapi-sync --config-json '{"api":{"main":"https://api.example.com/spec.jso
 OpenAPI Sync also ships a built-in MCP server (`npx openapi-sync-mcp`) for agent workflows. Long-running MCP calls reuse cached endpoints by default when available.
 
 - `openapi_sync_read_config`
-- `openapi_sync_validate` (accepts auth & config overrides)
+- `openapi_sync_validate` (supports `frozen`, `useSnapshot`, `failOnBreaking`, auth & config overrides)
+- `openapi_sync_diff` (diff specs against `.openapi-sync/snapshots/` or `from`/`to`, classify breaking changes)
 - `openapi_sync_doctor`
 - `openapi_sync_list_endpoints` (supports pagination, path filters, auth, and `useCache`)
 - `openapi_sync_get_endpoint_details`
 - `openapi_sync_read_generated_type`
-- `openapi_sync_sync`
-- `openapi_sync_generate_client` (supports `next-fetch`, `dryRun`, `verbose`, tags, endpoints, outputDir, baseUrl)
+- `openapi_sync_sync` (supports `frozen`, `useSnapshot`)
+- `openapi_sync_generate_client` (supports `next-fetch`, `dryRun`, `verbose`, `frozen`, `useSnapshot`, tags, endpoints, outputDir, baseUrl)
 - `openapi_sync_purge` (supports `dryRun` and `yes`)
 - `openapi_sync_init` (first-class auth, `runSync`, default folder `""`)
 
@@ -200,9 +205,10 @@ All functions are exported from the `openapi-sync` package for both ESM and CJS:
 
 ```typescript
 import {
-  Init,                // Sync specs → types, endpoints, schemas
-  GenerateClient,      // Generate typed API client
-  ValidateConfig,      // Pre-flight check (no file writes)
+  Init,                // Sync specs → types, endpoints, schemas (supports frozen, useSnapshot)
+  GenerateClient,      // Generate typed API client (supports frozen, useSnapshot)
+  ValidateConfig,      // Pre-flight check (supports frozen, useSnapshot, failOnBreaking)
+  DiffSpecs,           // Compare specs vs snapshots or from/to & classify breaking changes
   Doctor,              // Diagnostic health checks
   Purge,               // Detect and clean stale generated files
   ListEndpoints,       // Inspect API surface (no file writes)
@@ -451,8 +457,22 @@ Custom `clientGeneration.outputDir` (or CLI `--output`) is fully supported in bo
 | `SPEC_PARSE_FAILED` | SpecParseError | Not a valid OpenAPI spec |
 | `GENERATION_FAILED` | GenerationError | File write error |
 | `UNKNOWN_API` | UnknownApiError | API name not in config |
+| `SPEC_PIN_MISMATCH` | SpecPinMismatchError | Spec differs from pinned `version`, `sha256`, or `.openapi-sync/lock.json` |
+| `SPEC_LOCK_MISSING` | SpecLockNotFoundError | Missing lock entry or snapshot for `--frozen` / `--use-snapshot` |
+| `BREAKING_SPEC_CHANGE` | BreakingSpecChangeError | Breaking contract change detected with `--fail-on-breaking` |
 
 All error classes extend `OpenApiSyncError` and expose `.code`, `.message`, and `.toJSON()`.
+
+
+## CI/CD SPEC PINNING & BREAKING-CHANGE CHECKS
+
+Recommended workflow: commit generated files + `.openapi-sync/lock.json` + `.openapi-sync/snapshots/`, run `npx openapi-sync` inside PRs for contract review (rather than regenerating from a floating `latest` URL during production builds), and gate CI with:
+
+```bash
+npx openapi-sync validate --frozen --json
+npx openapi-sync diff --fail-on-breaking --json
+npx openapi-sync --use-snapshot --json
+```
 
 
 ## COMMON AGENT WORKFLOWS
