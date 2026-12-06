@@ -1959,6 +1959,42 @@ export default defineConfig({
           Generated React Query and SWR hooks automatically reflect these return types, ensuring full type alignment across your client methods and UI hooks.
         </p>
 
+        <h3 className="text-2xl font-semibold text-[var(--ink)] mb-4 mt-8">
+          Multipart Form-Data, Binary Uploads &amp; Per-Request Config (v6.6.3)
+        </h3>
+        <p className="text-[var(--ink-secondary)] mb-4">
+          When an OpenAPI operation declares <code>multipart/form-data</code>,{" "}
+          <code>application/x-www-form-urlencoded</code>, or binary media types such as{" "}
+          <code>application/octet-stream</code>, all six client generators (Fetch, Next.js Fetch, Axios, React Query, SWR, and RTK Query) automatically serialize payloads, set or preserve proper{" "}
+          <code>Content-Type</code> headers, and type <code>format: binary</code> fields as{" "}
+          <code>(File | Blob | string)</code>:
+        </p>
+        <CodeBlock
+          code={`// multipart/form-data: pass a typed object (auto-serialized to FormData) or a FormData instance
+await apiClient.uploadDocument(
+  {
+    data: {
+      primaryFile: pdfFile,
+      attachments: [receiptFile],
+      title: "Q4 Financial Report",
+      metadata: { department: "Finance", tags: ["2026", "audit"] },
+    },
+  },
+  {
+    // Optional per-request AxiosRequestConfig (upload progress, AbortSignal, custom headers)
+    onUploadProgress: (e) => console.log(e.loaded, e.total),
+  }
+);
+
+// application/octet-stream: pass File, Blob, ArrayBuffer, or Uint8Array directly
+await apiClient.uploadFile({
+  url: { petId: 1 },
+  query: { additionalMetadata: "profile-photo" },
+  data: imageFile,
+});`}
+          language="typescript"
+        />
+
         <div className="bg-[var(--recessed)] border-l-2 border-[var(--border-strong)] p-4 rounded-[2px] mt-6">
           <p className="text-sm text-[var(--ink-secondary)] mb-2">
             <strong>Migration Tip:</strong> To get all these improvements,

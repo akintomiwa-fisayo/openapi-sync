@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import CodeSurface from "./CodeSurface";
 import routes from "@/lib/routes";
+import versionsData from "@/lib/changelog-data.json";
 
 interface Recipe {
   id: string;
@@ -436,7 +437,7 @@ export default function Examples() {
           </div>
           <div className="flex flex-col items-start gap-2 lg:col-span-5 lg:items-end">
             <p className="text-base leading-relaxed text-[var(--ink-secondary)] lg:text-right">
-              Inspect real v6.6.2 recipes for every client generator, CI lockfile
+              Inspect real v{versionsData[0].version} recipes for every client generator, CI lockfile
               workflow, and MCP integration.
             </p>
             <Link
