@@ -644,6 +644,8 @@ const processOpenapiSync = async (
             } else {
               typeCnt += "any[]";
             } */
+							} else if (_type === "string" && schema.format === "binary") {
+								typeCnt += "(File | Blob | string)";
 							} else {
 								typeCnt += _type;
 							}
@@ -1262,15 +1264,38 @@ const processOpenapiSync = async (
 		});
 	}
 
+	const selectPrimaryRequestBodyContentType = (
+		content?: Record<string, any>
+	): string | undefined => {
+		if (!content) return undefined;
+		const keys = Object.keys(content);
+		if (keys.length === 0) return undefined;
+		if (keys.length === 1) return keys[0];
+		const jsonKey = keys.find((k) =>
+			/^application\/([a-z0-9.+-]+\+)?json\b/i.test(k.trim())
+		);
+		if (jsonKey) return jsonKey;
+		const multipartKey = keys.find((k) =>
+			/^multipart\/form-data\b/i.test(k.trim())
+		);
+		if (multipartKey) return multipartKey;
+		const formKey = keys.find((k) =>
+			/^application\/x-www-form-urlencoded\b/i.test(k.trim())
+		);
+		if (formKey) return formKey;
+		return keys[0];
+	};
+
 	const getBodySchemaType = (requestBody: IOpenApiRequestBodySpec) => {
 		let typeCnt = "";
 		if (requestBody.content) {
-			const contentKeys = Object.keys(requestBody.content);
-			// only need 1 schema so will us the first schema provided
-			if (contentKeys[0] && requestBody.content[contentKeys[0]].schema) {
+			const primaryContentType = selectPrimaryRequestBodyContentType(
+				requestBody.content
+			);
+			if (primaryContentType && requestBody.content[primaryContentType]?.schema) {
 				typeCnt += isPython
-					? `${parseSchemaToPythonType(spec, requestBody.content[contentKeys[0]].schema as IOpenApSchemaSpec, "")}`
-					: `${parseSchemaToType(spec, requestBody.content[contentKeys[0]].schema as IOpenApSchemaSpec, "")}`;
+					? `${parseSchemaToPythonType(spec, requestBody.content[primaryContentType].schema as IOpenApSchemaSpec, "")}`
+					: `${parseSchemaToType(spec, requestBody.content[primaryContentType].schema as IOpenApSchemaSpec, "")}`;
 			}
 		}
 		return typeCnt;
@@ -1495,6 +1520,12 @@ const processOpenapiSync = async (
 			const handleType = (type: string): string => {
 				switch (type) {
 					case "string":
+						if (schema.format === "binary") {
+							if (library === "zod") {
+								return "z.union([z.custom<Blob | File>((v) => typeof Blob !== 'undefined' && v instanceof Blob, 'Expected a File or Blob'), z.string()])";
+							}
+							return library === "yup" ? "yup.mixed()" : "Joi.any()";
+						}
 						if (library === "zod") {
 							let str = "z.string()";
 							if (schema.format === "email") str += ".email()";
@@ -1998,7 +2029,10 @@ const processOpenapiSync = async (
 				}
 			}
 
-			const requestBody: IOpenApiRequestBodySpec = eSpec?.requestBody;
+			const requestBody: IOpenApiRequestBodySpec = resolveSchemaSpec(
+				spec,
+				eSpec?.requestBody
+			);
 			let dtoTypeCnt = "";
 			let dtoTypeNameForClient: string | undefined;
 			if (requestBody) {
@@ -2059,8 +2093,13 @@ const processOpenapiSync = async (
 				const validationLibrary = config.validations?.library || "zod";
 
 				if (requestBody.content) {
-					const contentKeys = Object.keys(requestBody.content);
-					if (contentKeys[0] && requestBody.content[contentKeys[0]].schema) {
+					const primaryContentType = selectPrimaryRequestBodyContentType(
+						requestBody.content,
+					);
+					if (
+						primaryContentType &&
+						requestBody.content[primaryContentType]?.schema
+					) {
 						const validationNameConfig =
 							config?.validations?.name || config?.types?.name;
 						const validationPrefix =
@@ -2112,7 +2151,7 @@ const processOpenapiSync = async (
 						}
 
 						const dtoSchema = convertToValidationSchema(
-							requestBody.content[contentKeys[0]].schema as IOpenApSchemaSpec,
+							requestBody.content[primaryContentType].schema as IOpenApSchemaSpec,
 							validationLibrary,
 						);
 						const validationContent = `export const ${validationName} = ${dtoSchema};\n\n`;
@@ -2234,14 +2273,10 @@ const processOpenapiSync = async (
 					let body = "";
 					let extras = "";
 
-					if (eSpec?.requestBody?.content) {
-						const contentTypes = Object.keys(eSpec.requestBody.content);
+					if (requestBody?.content) {
+						const contentTypes = Object.keys(requestBody.content);
 						contentTypes.forEach((contentType) => {
-							// console.log("requestBody content", {
-							//   contentType,
-							//   schema: eSpec.requestBody.content[contentType].schema,
-							// });
-							const schema = eSpec.requestBody.content[contentType].schema;
+							const schema = requestBody.content[contentType].schema;
 							if (schema) {
 								if (Array.isArray(headers["Content-type"])) {
 									headers["Content-type"].push(contentType);
@@ -2464,6 +2499,21 @@ const processOpenapiSync = async (
 				}
 			}
 
+			const selectedContentType = requestBody?.content
+				? selectPrimaryRequestBodyContentType(requestBody.content)
+				: undefined;
+			const rawEncoding = selectedContentType
+				? (requestBody.content?.[selectedContentType] as any)?.encoding
+				: undefined;
+			const encodingMap: Record<string, string> = {};
+			if (rawEncoding && typeof rawEncoding === "object") {
+				Object.entries(rawEncoding).forEach(([field, enc]: [string, any]) => {
+					if (typeof enc?.contentType === "string" && enc.contentType.trim()) {
+						encodingMap[field] = enc.contentType.trim();
+					}
+				});
+			}
+
 			// Collect endpoint information for client generation
 			const endpointInfo: EndpointInfo = {
 				name: `${endpointPrefix}${name}`,
@@ -2486,6 +2536,10 @@ const processOpenapiSync = async (
 					? {
 							type: dtoTypeCnt,
 							required: requestBody.required,
+							contentType: selectedContentType,
+							...(Object.keys(encodingMap).length > 0
+								? { encoding: encodingMap }
+								: {}),
 						}
 					: undefined,
 				responses: responseTypeObject

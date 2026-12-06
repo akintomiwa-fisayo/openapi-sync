@@ -44,6 +44,16 @@ export interface EndpointInfo {
   requestBody?: {
     type: string;
     required?: boolean;
+    /**
+     * Media type of the request body as declared in the spec
+     * (e.g. "application/json", "multipart/form-data").
+     */
+    contentType?: string;
+    /**
+     * Optional per-field Content-Type map extracted from OpenAPI `encoding`
+     * (e.g. `{ metadata: "application/json" }`).
+     */
+    encoding?: Record<string, string>;
   };
   responses?: {
     [statusCode: string]: {
@@ -54,6 +64,205 @@ export interface EndpointInfo {
   dtoType?: string;
   responseType?: string;
 }
+
+/**
+ * Return the request body media type when it is NOT a JSON type.
+ *
+ * JSON bodies (application/json, application/*+json, wildcards) are already
+ * handled by the client's default headers, so `undefined` is returned for them.
+ *
+ * @param {EndpointInfo} endpoint - Endpoint information
+ * @returns {string | undefined} Non-JSON content type, or undefined
+ * @internal
+ */
+export const getNonJsonBodyContentType = (
+  endpoint: EndpointInfo
+): string | undefined => {
+  const contentType = endpoint.requestBody?.contentType?.trim();
+  if (!contentType) return undefined;
+  const lower = contentType.toLowerCase();
+  if (lower.includes("json") || lower.includes("*")) return undefined;
+  return contentType;
+};
+
+/**
+ * Returns true if the media type represents `multipart/form-data`.
+ */
+export const isFormDataContentType = (contentType?: string): boolean =>
+  Boolean(contentType && /^multipart\/form-data\b/i.test(contentType.trim()));
+
+/**
+ * Returns true if the media type represents `application/x-www-form-urlencoded`.
+ */
+export const isUrlEncodedContentType = (contentType?: string): boolean =>
+  Boolean(
+    contentType &&
+      /^application\/x-www-form-urlencoded\b/i.test(contentType.trim())
+  );
+
+const escapeSingleQuoted = (str: string): string =>
+  str
+    .replace(/\\/g, "\\\\")
+    .replace(/'/g, "\\'")
+    .replace(/\r/g, "\\r")
+    .replace(/\n/g, "\\n");
+
+const isValidIdentifier = (name: string): boolean =>
+  /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name);
+
+const formatPropKey = (name: string): string =>
+  isValidIdentifier(name) ? name : JSON.stringify(name);
+
+const formatPropAccess = (obj: string, name: string): string =>
+  isValidIdentifier(name) ? `${obj}.${name}` : `${obj}[${JSON.stringify(name)}]`;
+
+/**
+ * Returns true if the media type represents binary file/media content.
+ */
+export const isBinaryContentType = (contentType?: string): boolean =>
+  Boolean(
+    contentType &&
+      /^(application\/octet-stream|application\/pdf|image\/|audio\/|video\/)\b/i.test(
+        contentType.trim()
+      )
+  );
+
+const getRequestBodyParamOptionalMark = (endpoint: EndpointInfo): string =>
+  endpoint.requestBody?.required === false ? "?" : "";
+
+const getJsonEncodingLiteral = (endpoint: EndpointInfo): string | undefined => {
+  const encoding = endpoint.requestBody?.encoding;
+  if (!encoding) return undefined;
+  const jsonEntries = Object.entries(encoding).filter(([, ct]) =>
+    /json/i.test(ct)
+  );
+  if (jsonEntries.length === 0) return undefined;
+  return JSON.stringify(Object.fromEntries(jsonEntries));
+};
+
+/**
+ * Resolves the TypeScript type for a request body parameter, allowing
+ * pre-built FormData, URLSearchParams, or binary types alongside the DTO type.
+ */
+const resolveRequestBodyDataType = (endpoint: EndpointInfo): string => {
+  const baseType = endpoint.dtoType || "any";
+  const bodyContentType = getNonJsonBodyContentType(endpoint);
+  if (baseType !== "any") {
+    if (isFormDataContentType(bodyContentType)) {
+      return `${baseType} | FormData`;
+    }
+    if (isUrlEncodedContentType(bodyContentType)) {
+      return `${baseType} | URLSearchParams`;
+    }
+    if (isBinaryContentType(bodyContentType)) {
+      return `${baseType} | Blob | ArrayBuffer | Uint8Array`;
+    }
+  }
+  return baseType;
+};
+
+const generateToFormDataHelper = (): string => `function toFormData(data: any, encoding?: Record<string, string>): FormData {
+  if (typeof FormData !== 'undefined' && data instanceof FormData) return data;
+  const formData = new FormData();
+  if (data === null || data === undefined || typeof data !== 'object') return formData;
+  const isBinary = (v: any): boolean =>
+    (typeof Blob !== 'undefined' && v instanceof Blob) ||
+    v instanceof ArrayBuffer ||
+    ArrayBuffer.isView(v);
+  const toBlob = (v: any): Blob =>
+    typeof Blob !== 'undefined' && v instanceof Blob ? v : new Blob([v as BlobPart]);
+  const containsBinary = (v: any, seen = new WeakSet()): boolean => {
+    if (!v || typeof v !== 'object') return false;
+    if (isBinary(v) || (typeof FileList !== 'undefined' && v instanceof FileList)) return true;
+    if (seen.has(v)) return false;
+    seen.add(v);
+    if (Array.isArray(v)) return v.some((item) => containsBinary(item, seen));
+    return Object.values(v).some((val) => containsBinary(val, seen));
+  };
+  const appendValue = (key: string, value: any, rootField = false): void => {
+    if (value === undefined || value === null) return;
+    if (isBinary(value)) {
+      formData.append(key, toBlob(value));
+    } else if (typeof FileList !== 'undefined' && value instanceof FileList) {
+      Array.from(value).forEach((file) => formData.append(key, file));
+    } else if (Array.isArray(value)) {
+      value.forEach((item, idx) => {
+        if (item === undefined || item === null) return;
+        if (isBinary(item)) {
+          formData.append(key, toBlob(item));
+        } else if (item instanceof Date) {
+          formData.append(key, item.toISOString());
+        } else if (typeof item === 'object') {
+          if (containsBinary(item)) {
+            appendValue(\`\${key}[\${idx}]\`, item);
+          } else {
+            formData.append(key, JSON.stringify(item));
+          }
+        } else {
+          formData.append(key, String(item));
+        }
+      });
+    } else if (value instanceof Date) {
+      formData.append(key, value.toISOString());
+    } else if (typeof value === 'object') {
+      if (containsBinary(value)) {
+        Object.entries(value).forEach(([k, v]) => appendValue(\`\${key}[\${k}]\`, v));
+      } else if (rootField && encoding?.[key] && /json/i.test(encoding[key]) && typeof Blob !== 'undefined') {
+        formData.append(key, new Blob([JSON.stringify(value)], { type: encoding[key] }));
+      } else {
+        formData.append(key, JSON.stringify(value));
+      }
+    } else {
+      formData.append(key, String(value));
+    }
+  };
+  Object.entries(data).forEach(([key, value]) => appendValue(key, value, true));
+  return formData;
+}
+
+`;
+
+const generateToURLSearchParamsHelper = (): string => `function toURLSearchParams(data: any): URLSearchParams {
+  if (typeof URLSearchParams !== 'undefined' && data instanceof URLSearchParams) return data;
+  const params = new URLSearchParams();
+  if (data === null || data === undefined || typeof data !== 'object') return params;
+  Object.entries(data).forEach(([key, value]) => {
+    if (value === undefined || value === null) return;
+    if (Array.isArray(value)) {
+      value.forEach((item) => {
+        if (item === undefined || item === null) return;
+        params.append(key, typeof item === 'object' ? JSON.stringify(item) : String(item));
+      });
+    } else if (value instanceof Date) {
+      params.append(key, value.toISOString());
+    } else if (typeof value === 'object') {
+      params.append(key, JSON.stringify(value));
+    } else {
+      params.append(key, String(value));
+    }
+  });
+  return params;
+}
+
+`;
+
+const emitPayloadHelpers = (endpoints: EndpointInfo[]): string => {
+  let helpers = "";
+  const hasAnyFormData = endpoints.some(
+    (e) => e.requestBody && isFormDataContentType(getNonJsonBodyContentType(e))
+  );
+  const hasAnyUrlEncoded = endpoints.some(
+    (e) =>
+      e.requestBody && isUrlEncodedContentType(getNonJsonBodyContentType(e))
+  );
+  if (hasAnyFormData) {
+    helpers += generateToFormDataHelper();
+  }
+  if (hasAnyUrlEncoded) {
+    helpers += generateToURLSearchParamsHelper();
+  }
+  return helpers;
+};
 
 /**
  * Generate inline param type definition based on actual parameters
@@ -228,7 +437,10 @@ const buildEndpointUrlExpression = (
 ): string => {
   const target = isObjectEndpoint ? `${endpointRef}.url` : endpointRef;
   if (pathParams.length > 0) {
-    const paramArgs = pathParams.map((p) => `${paramPrefix}${p.name}`).join(", ");
+    const objName = paramPrefix.replace(/\.$/, "");
+    const paramArgs = pathParams
+      .map((p) => formatPropAccess(objName, p.name))
+      .join(", ");
     return `${target}(${paramArgs})`;
   }
   return target;
@@ -403,6 +615,9 @@ export const generateFetchClient = (
     content += `}\n\n`;
   }
 
+  // Emit FormData / URLSearchParams serialization helpers if any endpoint needs them
+  content += emitPayloadHelpers(endpoints);
+
   // Generate helper function
   content += `async function fetchAPI<T>(\n`;
   content += `  url: string,\n`;
@@ -410,27 +625,37 @@ export const generateFetchClient = (
     ? `  options: RequestInit & { next?: NextFetchRequestConfig } = {}\n`
     : `  options: RequestInit = {}\n`;
   content += `): Promise<T> {\n`;
-  content += `  const headers: Record<string, string> = {\n`;
-  content += `    'Content-Type': 'application/json',\n`;
-  content += `    ...globalConfig.headers,\n`;
-  content += `    ...(options.headers as Record<string, string>),\n`;
-  content += `  };\n\n`;
+  content += `  const headers = new Headers();\n`;
+  content += `  headers.set('Content-Type', 'application/json');\n`;
+  content += `  if (globalConfig.headers) {\n`;
+  content += `    Object.entries(globalConfig.headers).forEach(([k, v]) => {\n`;
+  content += `      if (v !== undefined) headers.set(k, v);\n`;
+  content += `    });\n`;
+  content += `  }\n`;
+  content += `  if (options.headers) {\n`;
+  content += `    new Headers(options.headers).forEach((v, k) => {\n`;
+  content += `      headers.set(k, v);\n`;
+  content += `    });\n`;
+  content += `  }\n\n`;
+  content += `  if (typeof FormData !== 'undefined' && options.body instanceof FormData) {\n`;
+  content += `    headers.delete('content-type');\n`;
+  content += `  }\n\n`;
 
   if (authConfig) {
     if (authConfig.type === "bearer") {
       content += `  if (globalConfig.auth?.token) {\n`;
-      content += `    headers['Authorization'] = \`Bearer \${globalConfig.auth.token}\`;\n`;
+      content += `    headers.set('Authorization', \`Bearer \${globalConfig.auth.token}\`);\n`;
       content += `  }\n\n`;
     } else if (authConfig.type === "basic") {
       content += `  if (globalConfig.auth?.username && globalConfig.auth?.password) {\n`;
       content += `    const credentials = btoa(\`\${globalConfig.auth.username}:\${globalConfig.auth.password}\`);\n`;
-      content += `    headers['Authorization'] = \`Basic \${credentials}\`;\n`;
+      content += `    headers.set('Authorization', \`Basic \${credentials}\`);\n`;
       content += `  }\n\n`;
     } else if (authConfig.type === "apiKey") {
       const authKeyName = authConfig.name || "X-API-Key";
       if (authConfig.in === "header" || !authConfig.in) {
         content += `  if (globalConfig.auth?.apiKey) {\n`;
-        content += `    headers['${authKeyName}'] = globalConfig.auth.apiKey;\n`;
+        content += `    headers.set('${escapeSingleQuoted(authKeyName)}', globalConfig.auth.apiKey);\n`;
         content += `  }\n\n`;
       }
     }
@@ -465,7 +690,27 @@ export const generateFetchClient = (
   }
   content += `  }\n\n`;
 
-  content += `  return response.json();\n`;
+  content += `  if (\n`;
+  content += `    response.status === 204 ||\n`;
+  content += `    response.status === 205 ||\n`;
+  content += `    response.headers.get('content-length') === '0'\n`;
+  content += `  ) {\n`;
+  content += `    return undefined as T;\n`;
+  content += `  }\n\n`;
+  content += `  const contentType = response.headers.get('content-type') || '';\n`;
+  content += `  if (contentType.includes('application/json') || contentType.includes('+json')) {\n`;
+  content += `    return response.json();\n`;
+  content += `  }\n`;
+  content += `  if (contentType.startsWith('text/')) {\n`;
+  content += `    return (await response.text()) as unknown as T;\n`;
+  content += `  }\n`;
+  content += `  const text = await response.text();\n`;
+  content += `  if (!text) return undefined as T;\n`;
+  content += `  try {\n`;
+  content += `    return JSON.parse(text) as T;\n`;
+  content += `  } catch {\n`;
+  content += `    return text as unknown as T;\n`;
+  content += `  }\n`;
   content += `}\n\n`;
 
   // Generate endpoint functions
@@ -477,7 +722,12 @@ export const generateFetchClient = (
       endpoint.parameters?.filter((p) => p.in === "query") || [];
     const hasPathParams = pathParams.length > 0;
     const hasQueryParams = queryParams.length > 0;
+    const allQueryOptional =
+      hasQueryParams && queryParams.every((p) => !p.required);
     const hasBody = !!endpoint.requestBody;
+    const methodUpper = endpoint.method.toUpperCase();
+    const canHaveBody =
+      hasBody && methodUpper !== "GET" && methodUpper !== "HEAD";
     const hasParams = hasPathParams || hasQueryParams || hasBody;
     const resolvedReturnType = resolveEndpointReturnType(endpoint, config);
     const optionsType = isNext ? "NextFetchOptions" : "RequestInit";
@@ -504,17 +754,19 @@ export const generateFetchClient = (
           };
           const tsType = typeMap[param.type || "string"] || "any";
           const optional = param.required ? "" : "?";
-          content += `    ${param.name}${optional}: ${tsType};\n`;
+          content += `    ${formatPropKey(param.name)}${optional}: ${tsType};\n`;
         });
         content += `  };\n`;
       }
 
       if (hasQueryParams) {
-        content += `  query: ${endpoint.queryType || "Record<string, any>"};\n`;
+        const qOpt = allQueryOptional ? "?" : "";
+        content += `  query${qOpt}: ${endpoint.queryType || "Record<string, any>"};\n`;
       }
 
       if (hasBody) {
-        content += `  data: ${endpoint.dtoType || "any"};\n`;
+        const dOpt = getRequestBodyParamOptionalMark(endpoint);
+        content += `  data${dOpt}: ${resolveRequestBodyDataType(endpoint)};\n`;
       }
 
       content += `}, options?: ${optionsType}): Promise<T> {\n`;
@@ -541,28 +793,107 @@ export const generateFetchClient = (
 
     if (hasQueryParams) {
       content += `  const queryParams = new URLSearchParams();\n`;
+      if (allQueryOptional) {
+        content += `  if (query) {\n`;
+      }
+      const qIndent = allQueryOptional ? "    " : "  ";
       queryParams.forEach((param) => {
+        const qAccess = formatPropAccess("query", param.name);
+        const escapedName = escapeSingleQuoted(param.name);
         if (param.required) {
-          content += `  queryParams.append('${param.name}', String(query.${param.name}));\n`;
+          content += `${qIndent}if (Array.isArray(${qAccess})) {\n`;
+          content += `${qIndent}  (${qAccess} as any[]).forEach((v) => { if (v !== undefined && v !== null) queryParams.append('${escapedName}', String(v)); });\n`;
+          content += `${qIndent}} else {\n`;
+          content += `${qIndent}  queryParams.append('${escapedName}', String(${qAccess}));\n`;
+          content += `${qIndent}}\n`;
         } else {
-          content += `  if (query.${param.name} !== undefined) {\n`;
-          content += `    queryParams.append('${param.name}', String(query.${param.name}));\n`;
-          content += `  }\n`;
+          content += `${qIndent}if (${qAccess} !== undefined && ${qAccess} !== null) {\n`;
+          content += `${qIndent}  if (Array.isArray(${qAccess})) {\n`;
+          content += `${qIndent}    (${qAccess} as any[]).forEach((v) => { if (v !== undefined && v !== null) queryParams.append('${escapedName}', String(v)); });\n`;
+          content += `${qIndent}  } else {\n`;
+          content += `${qIndent}    queryParams.append('${escapedName}', String(${qAccess}));\n`;
+          content += `${qIndent}  }\n`;
+          content += `${qIndent}}\n`;
         }
       });
-      content += `  const _url = \`\${${urlExpression}}?\${queryParams.toString()}\`;\n`;
+      if (allQueryOptional) {
+        content += `  }\n`;
+      }
+      content += `  const _baseUrl = ${urlExpression};\n`;
+      content += `  const _queryString = queryParams.toString();\n`;
+      content += `  const _url = _queryString ? \`\${_baseUrl}\${_baseUrl.includes('?') ? '&' : '?'}\${_queryString}\` : _baseUrl;\n`;
     } else {
       content += `  const _url = ${urlExpression};\n`;
     }
 
     // Make request
-    content += `  return fetchAPI<T>(_url, {\n`;
-    content += `    method: '${endpoint.method.toUpperCase()}',\n`;
-    content += `    ...(options || {}),\n`;
-    if (hasBody) {
-      content += `    body: JSON.stringify(data),\n`;
+    const bodyContentType = canHaveBody
+      ? getNonJsonBodyContentType(endpoint)
+      : undefined;
+    const jsonEncodingLiteral = getJsonEncodingLiteral(endpoint);
+    const toFormDataCall = jsonEncodingLiteral
+      ? `toFormData(data, ${jsonEncodingLiteral})`
+      : `toFormData(data)`;
+
+    if (canHaveBody && isFormDataContentType(bodyContentType)) {
+      if (endpoint.requestBody?.required === false) {
+        content += `  const formData = data !== undefined ? ${toFormDataCall} : undefined;\n`;
+        content += `  return fetchAPI<T>(_url, {\n`;
+        content += `    method: '${methodUpper}',\n`;
+        content += `    ...(options || {}),\n`;
+        content += `    ...(formData !== undefined ? { body: formData } : {}),\n`;
+        content += `  });\n`;
+      } else {
+        content += `  const formData = ${toFormDataCall};\n`;
+        content += `  return fetchAPI<T>(_url, {\n`;
+        content += `    method: '${methodUpper}',\n`;
+        content += `    ...(options || {}),\n`;
+        content += `    body: formData,\n`;
+        content += `  });\n`;
+      }
+    } else if (canHaveBody && isUrlEncodedContentType(bodyContentType)) {
+      content += `  const requestHeaders = new Headers(options?.headers);\n`;
+      content += `  if (data !== undefined && !requestHeaders.has('content-type')) {\n`;
+      content += `    requestHeaders.set('Content-Type', 'application/x-www-form-urlencoded');\n`;
+      content += `  }\n`;
+      content += `  return fetchAPI<T>(_url, {\n`;
+      content += `    method: '${methodUpper}',\n`;
+      content += `    ...(options || {}),\n`;
+      content += `    headers: requestHeaders,\n`;
+      if (endpoint.requestBody?.required === false) {
+        content += `    ...(data !== undefined ? { body: toURLSearchParams(data) } : {}),\n`;
+      } else {
+        content += `    body: toURLSearchParams(data),\n`;
+      }
+      content += `  });\n`;
+    } else if (canHaveBody && bodyContentType) {
+      content += `  const requestHeaders = new Headers(options?.headers);\n`;
+      content += `  if (data !== undefined && !requestHeaders.has('content-type')) {\n`;
+      content += `    requestHeaders.set('Content-Type', '${escapeSingleQuoted(bodyContentType)}');\n`;
+      content += `  }\n`;
+      content += `  return fetchAPI<T>(_url, {\n`;
+      content += `    method: '${methodUpper}',\n`;
+      content += `    ...(options || {}),\n`;
+      content += `    headers: requestHeaders,\n`;
+      if (endpoint.requestBody?.required === false) {
+        content += `    ...(data !== undefined ? { body: data as unknown as BodyInit } : {}),\n`;
+      } else {
+        content += `    body: data as unknown as BodyInit,\n`;
+      }
+      content += `  });\n`;
+    } else {
+      content += `  return fetchAPI<T>(_url, {\n`;
+      content += `    method: '${methodUpper}',\n`;
+      content += `    ...(options || {}),\n`;
+      if (canHaveBody) {
+        if (endpoint.requestBody?.required === false) {
+          content += `    ...(data !== undefined ? { body: JSON.stringify(data) } : {}),\n`;
+        } else {
+          content += `    body: JSON.stringify(data),\n`;
+        }
+      }
+      content += `  });\n`;
     }
-    content += `  });\n`;
     content += `}\n\n`;
   });
 
@@ -661,6 +992,9 @@ export const generateAxiosClient = (
     content += `}\n\n`;
   }
 
+  // Emit FormData / URLSearchParams serialization helpers if any endpoint needs them
+  content += emitPayloadHelpers(endpoints);
+
   // Create axios instance
   content += `export class ApiClient {\n`;
   content += `  protected client: AxiosInstance;\n\n`;
@@ -703,11 +1037,21 @@ export const generateAxiosClient = (
   content += `  }\n\n`;
 
   content += `  updateConfig(config: Partial<ApiConfig>) {\n`;
-  content += `    const { axiosInstance, ...rest } = config;\n`;
+  content += `    const { axiosInstance, headers, ...rest } = config;\n`;
   content += `    if (axiosInstance) {\n`;
   content += `      this.client = axiosInstance;\n`;
   content += `    }\n`;
   content += `    Object.assign(this.client.defaults, rest);\n`;
+  content += `    if (headers) {\n`;
+  content += `      if (this.client.defaults.headers?.common) {\n`;
+  content += `        Object.assign(this.client.defaults.headers.common, headers);\n`;
+  content += `      } else {\n`;
+  content += `        this.client.defaults.headers = {\n`;
+  content += `          ...(this.client.defaults.headers || {}),\n`;
+  content += `          ...headers,\n`;
+  content += `        } as any;\n`;
+  content += `      }\n`;
+  content += `    }\n`;
   content += `  }\n\n`;
 
   // Generate endpoint methods
@@ -719,6 +1063,8 @@ export const generateAxiosClient = (
       endpoint.parameters?.filter((p) => p.in === "query") || [];
     const hasPathParams = pathParams.length > 0;
     const hasQueryParams = queryParams.length > 0;
+    const allQueryOptional =
+      hasQueryParams && queryParams.every((p) => !p.required);
     const hasBody = !!endpoint.requestBody;
     const resolvedReturnType = resolveEndpointReturnType(endpoint, config);
 
@@ -744,22 +1090,26 @@ export const generateAxiosClient = (
           };
           const tsType = typeMap[param.type || "string"] || "any";
           const optional = param.required ? "" : "?";
-          content += `      ${param.name}${optional}: ${tsType};\n`;
+          content += `      ${formatPropKey(param.name)}${optional}: ${tsType};\n`;
         });
         content += `    };\n`;
       }
 
       if (hasQueryParams) {
-        content += `    query: ${
+        const qOpt = allQueryOptional ? "?" : "";
+        content += `    query${qOpt}: ${
           endpoint.queryType || "Record<string, any>"
         };\n`;
       }
 
       if (hasBody) {
-        content += `    data: ${endpoint.dtoType || "any"};\n`;
+        const dOpt = getRequestBodyParamOptionalMark(endpoint);
+        content += `    data${dOpt}: ${resolveRequestBodyDataType(endpoint)};\n`;
       }
 
-      content += `  }`;
+      content += `  }, requestConfig?: AxiosRequestConfig`;
+    } else {
+      content += `requestConfig?: AxiosRequestConfig`;
     }
 
     content += `): Promise<T> {\n`;
@@ -782,10 +1132,71 @@ export const generateAxiosClient = (
     );
     content += `    const _url = ${urlExpression};\n`;
 
-    // Build config
-    content += `    const config: AxiosRequestConfig = {};\n`;
+    // Build config & payload
+    const bodyContentType = hasBody
+      ? getNonJsonBodyContentType(endpoint)
+      : undefined;
+    const jsonEncodingLiteral = getJsonEncodingLiteral(endpoint);
+    const toFormDataCall = jsonEncodingLiteral
+      ? `toFormData(data, ${jsonEncodingLiteral})`
+      : `toFormData(data)`;
+    let payloadVar = "data";
+    if (hasBody && isFormDataContentType(bodyContentType)) {
+      if (endpoint.requestBody?.required === false) {
+        content += `    const payload = data !== undefined ? ${toFormDataCall} : undefined;\n`;
+        content += `    const config: AxiosRequestConfig = {\n`;
+        content += `      ...requestConfig,\n`;
+        content += `      ...(payload !== undefined ? { headers: { 'Content-Type': 'multipart/form-data', ...requestConfig?.headers } } : {}),\n`;
+        content += `    };\n`;
+      } else {
+        content += `    const payload = ${toFormDataCall};\n`;
+        content += `    const config: AxiosRequestConfig = {\n`;
+        content += `      ...requestConfig,\n`;
+        content += `      headers: {\n`;
+        content += `        'Content-Type': 'multipart/form-data',\n`;
+        content += `        ...requestConfig?.headers,\n`;
+        content += `      },\n`;
+        content += `    };\n`;
+      }
+      payloadVar = "payload";
+    } else if (hasBody && isUrlEncodedContentType(bodyContentType)) {
+      if (endpoint.requestBody?.required === false) {
+        content += `    const payload = data !== undefined ? toURLSearchParams(data) : undefined;\n`;
+        content += `    const config: AxiosRequestConfig = {\n`;
+        content += `      ...requestConfig,\n`;
+        content += `      ...(payload !== undefined ? { headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...requestConfig?.headers } } : {}),\n`;
+        content += `    };\n`;
+      } else {
+        content += `    const payload = toURLSearchParams(data);\n`;
+        content += `    const config: AxiosRequestConfig = {\n`;
+        content += `      ...requestConfig,\n`;
+        content += `      headers: {\n`;
+        content += `        'Content-Type': 'application/x-www-form-urlencoded',\n`;
+        content += `        ...requestConfig?.headers,\n`;
+        content += `      },\n`;
+        content += `    };\n`;
+      }
+      payloadVar = "payload";
+    } else if (hasBody && bodyContentType) {
+      if (endpoint.requestBody?.required === false) {
+        content += `    const config: AxiosRequestConfig = {\n`;
+        content += `      ...requestConfig,\n`;
+        content += `      ...(data !== undefined ? { headers: { 'Content-Type': '${escapeSingleQuoted(bodyContentType)}', ...requestConfig?.headers } } : {}),\n`;
+        content += `    };\n`;
+      } else {
+        content += `    const config: AxiosRequestConfig = {\n`;
+        content += `      ...requestConfig,\n`;
+        content += `      headers: {\n`;
+        content += `        'Content-Type': '${escapeSingleQuoted(bodyContentType)}',\n`;
+        content += `        ...requestConfig?.headers,\n`;
+        content += `      },\n`;
+        content += `    };\n`;
+      }
+    } else {
+      content += `    const config: AxiosRequestConfig = { ...requestConfig };\n`;
+    }
     if (hasQueryParams) {
-      content += `    config.params = { ...query };\n`;
+      content += `    config.params = { ...query, ...requestConfig?.params };\n`;
     }
 
     // Make request
@@ -793,10 +1204,10 @@ export const generateAxiosClient = (
     const isBodyMethod = ["post", "put", "patch"].includes(methodLower);
 
     if (!isBodyMethod && hasBody) {
-      content += `    config.data = data;\n`;
+      content += `    config.data = ${payloadVar};\n`;
     }
     const callArgs = isBodyMethod
-      ? [`_url`, hasBody ? "data" : "undefined", `config`]
+      ? [`_url`, hasBody ? payloadVar : "undefined", `config`]
       : [`_url`, `config`];
     content += `    const response: AxiosResponse<T> = await this.client.${methodLower}<T>(\n`;
     content += callArgs.map((arg) => `      ${arg}`).join(",\n") + `\n`;
@@ -917,6 +1328,8 @@ export const generateReactQueryHooks = (
       endpoint.parameters?.filter((p) => p.in === "query") || [];
     const hasPathParams = pathParams.length > 0;
     const hasQueryParams = queryParams.length > 0;
+    const allQueryOptional =
+      hasQueryParams && queryParams.every((p) => !p.required);
     const hasBody = !!endpoint.requestBody;
     const responseType = resolveEndpointReturnType(endpoint, config);
 
@@ -956,13 +1369,14 @@ export const generateReactQueryHooks = (
             };
             const tsType = typeMap[param.type || "string"] || "any";
             const optional = param.required ? "" : "?";
-            content += `      ${param.name}${optional}: ${tsType};\n`;
+            content += `      ${formatPropKey(param.name)}${optional}: ${tsType};\n`;
           });
           content += `    };\n`;
         }
 
         if (hasQueryParams) {
-          content += `    query: ${
+          const qOpt = allQueryOptional ? "?" : "";
+          content += `    query${qOpt}: ${
             endpoint.queryType || "Record<string, any>"
           };\n`;
         }
@@ -1008,13 +1422,14 @@ export const generateReactQueryHooks = (
               };
               const tsType = typeMap[param.type || "string"] || "any";
               const optional = param.required ? "" : "?";
-              content += `      ${param.name}${optional}: ${tsType};\n`;
+              content += `      ${formatPropKey(param.name)}${optional}: ${tsType};\n`;
             });
             content += `    };\n`;
           }
 
           if (hasQueryParams) {
-            content += `    query: ${
+            const qOpt = allQueryOptional ? "?" : "";
+            content += `    query${qOpt}: ${
               endpoint.queryType || "Record<string, any>"
             };\n`;
           }
@@ -1070,19 +1485,21 @@ export const generateReactQueryHooks = (
             };
             const tsType = typeMap[param.type || "string"] || "any";
             const optional = param.required ? "" : "?";
-            variablesType += `      ${param.name}${optional}: ${tsType};\n`;
+            variablesType += `      ${formatPropKey(param.name)}${optional}: ${tsType};\n`;
           });
           variablesType += `    };\n`;
         }
 
         if (hasQueryParams) {
-          variablesType += `    query: ${
+          const qOpt = allQueryOptional ? "?" : "";
+          variablesType += `    query${qOpt}: ${
             endpoint.queryType || "Record<string, any>"
           };\n`;
         }
 
         if (hasBody) {
-          variablesType += `    data: ${endpoint.dtoType || "any"};\n`;
+          const dOpt = getRequestBodyParamOptionalMark(endpoint);
+          variablesType += `    data${dOpt}: ${resolveRequestBodyDataType(endpoint)};\n`;
         }
 
         variablesType += `  }`;
@@ -1404,6 +1821,8 @@ export const generateSWRHooks = (
       endpoint.parameters?.filter((p) => p.in === "query") || [];
     const hasPathParams = pathParams.length > 0;
     const hasQueryParams = queryParams.length > 0;
+    const allQueryOptional =
+      hasQueryParams && queryParams.every((p) => !p.required);
     const hasBody = !!endpoint.requestBody;
     const responseType = resolveEndpointReturnType(endpoint, config);
 
@@ -1433,13 +1852,14 @@ export const generateSWRHooks = (
             };
             const tsType = typeMap[param.type || "string"] || "any";
             const optional = param.required ? "" : "?";
-            content += `      ${param.name}${optional}: ${tsType};\n`;
+            content += `      ${formatPropKey(param.name)}${optional}: ${tsType};\n`;
           });
           content += `    };\n`;
         }
 
         if (hasQueryParams) {
-          content += `    query: ${
+          const qOpt = allQueryOptional ? "?" : "";
+          content += `    query${qOpt}: ${
             endpoint.queryType || "Record<string, any>"
           };\n`;
         }
@@ -1492,19 +1912,21 @@ export const generateSWRHooks = (
             };
             const tsType = typeMap[param.type || "string"] || "any";
             const optional = param.required ? "" : "?";
-            argsType += `        ${param.name}${optional}: ${tsType};\n`;
+            argsType += `        ${formatPropKey(param.name)}${optional}: ${tsType};\n`;
           });
           argsType += `      };\n`;
         }
 
         if (hasQueryParams) {
-          argsType += `      query: ${
+          const qOpt = allQueryOptional ? "?" : "";
+          argsType += `      query${qOpt}: ${
             endpoint.queryType || "Record<string, any>"
           };\n`;
         }
 
         if (hasBody) {
-          argsType += `      data: ${endpoint.dtoType || "any"};\n`;
+          const dOpt = getRequestBodyParamOptionalMark(endpoint);
+          argsType += `      data${dOpt}: ${resolveRequestBodyDataType(endpoint)};\n`;
         }
 
         argsType += `    }`;
@@ -1592,6 +2014,9 @@ export const generateRTKQuery = (
   });
   content += `} from '../endpoints';\n\n`;
 
+  // Emit FormData / URLSearchParams serialization helpers if any endpoint needs them
+  content += emitPayloadHelpers(endpoints);
+
   // Generate API slice
   content += `const ${apiName}Api = createApi({\n`;
   content += `  reducerPath: '${apiName}Api',\n`;
@@ -1600,6 +2025,7 @@ export const generateRTKQuery = (
 
   if (config.auth) {
     content += `    prepareHeaders: (headers, { getState }) => {\n`;
+    content += `      // Note: avoid forcing 'Content-Type: application/json' here so FormData boundaries are preserved.\n`;
     content += `      // Get token from your auth state\n`;
     content += `      // const token = (getState() as RootState).auth.token;\n`;
     content += `      // if (token) {\n`;
@@ -1607,7 +2033,7 @@ export const generateRTKQuery = (
       content += `      //   headers.set('Authorization', \`Bearer \${token}\`);\n`;
     } else if (config.auth.type === "apiKey" && config.auth.in === "header") {
       content += `      //   headers.set('${
-        config.auth.name || "X-API-Key"
+        escapeSingleQuoted(config.auth.name || "X-API-Key")
       }', token);\n`;
     }
     content += `      // }\n`;
@@ -1633,7 +2059,10 @@ export const generateRTKQuery = (
       endpoint.parameters?.filter((p) => p.in === "query") || [];
     const hasPathParams = pathParams.length > 0;
     const hasQueryParams = queryParams.length > 0;
+    const allQueryOptional =
+      hasQueryParams && queryParams.every((p) => !p.required);
     const hasBody = !!endpoint.requestBody;
+    const canHaveBody = hasBody && method !== "GET" && method !== "HEAD";
     const responseType = resolveEndpointReturnType(endpoint, config);
 
     content += `    ${endpoint.name}: builder.${
@@ -1659,19 +2088,21 @@ export const generateRTKQuery = (
           };
           const tsType = typeMap[param.type || "string"] || "any";
           const optional = param.required ? "" : "?";
-          argType += `          ${param.name}${optional}: ${tsType};\n`;
+          argType += `          ${formatPropKey(param.name)}${optional}: ${tsType};\n`;
         });
         argType += `        };\n`;
       }
 
       if (hasQueryParams) {
-        argType += `        query: ${
+        const qOpt = allQueryOptional ? "?" : "";
+        argType += `        query${qOpt}: ${
           endpoint.queryType || "Record<string, any>"
         };\n`;
       }
 
       if (hasBody) {
-        argType += `        data: ${endpoint.dtoType || "any"};\n`;
+        const dOpt = getRequestBodyParamOptionalMark(endpoint);
+        argType += `        data${dOpt}: ${resolveRequestBodyDataType(endpoint)};\n`;
       }
 
       argType += `      }`;
@@ -1695,19 +2126,99 @@ export const generateRTKQuery = (
     );
     content += `        const url = ${urlExpression};\n`;
 
-    content += `        return {\n`;
-    content += `          url,\n`;
-    content += `          method: '${method}',\n`;
+    const bodyContentType = canHaveBody
+      ? getNonJsonBodyContentType(endpoint)
+      : undefined;
+    const jsonEncodingLiteral = getJsonEncodingLiteral(endpoint);
+    const toFormDataCall = jsonEncodingLiteral
+      ? `toFormData(arg.data, ${jsonEncodingLiteral})`
+      : `toFormData(arg.data)`;
 
-    if (hasQueryParams) {
-      content += `          params: arg.query,\n`;
+    if (canHaveBody && isFormDataContentType(bodyContentType)) {
+      if (endpoint.requestBody?.required === false) {
+        content += `        const body = arg.data !== undefined ? ${toFormDataCall} : undefined;\n`;
+      } else {
+        content += `        const body = ${toFormDataCall};\n`;
+      }
+      content += `        return {\n`;
+      content += `          url,\n`;
+      content += `          method: '${method}',\n`;
+      if (hasQueryParams) {
+        content += `          params: arg.query,\n`;
+      }
+      if (endpoint.requestBody?.required === false) {
+        content += `          ...(body !== undefined ? { body } : {}),\n`;
+      } else {
+        content += `          body,\n`;
+      }
+      content += `        };\n`;
+    } else if (canHaveBody && isUrlEncodedContentType(bodyContentType)) {
+      if (endpoint.requestBody?.required === false) {
+        content += `        const body = arg.data !== undefined ? toURLSearchParams(arg.data) : undefined;\n`;
+        content += `        return {\n`;
+        content += `          url,\n`;
+        content += `          method: '${method}',\n`;
+        content += `          ...(body !== undefined ? { headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body } : {}),\n`;
+        if (hasQueryParams) {
+          content += `          params: arg.query,\n`;
+        }
+        content += `        };\n`;
+      } else {
+        content += `        const body = toURLSearchParams(arg.data);\n`;
+        content += `        return {\n`;
+        content += `          url,\n`;
+        content += `          method: '${method}',\n`;
+        content += `          headers: {\n`;
+        content += `            'Content-Type': 'application/x-www-form-urlencoded',\n`;
+        content += `          },\n`;
+        if (hasQueryParams) {
+          content += `          params: arg.query,\n`;
+        }
+        content += `          body,\n`;
+        content += `        };\n`;
+      }
+    } else if (canHaveBody && bodyContentType) {
+      if (endpoint.requestBody?.required === false) {
+        content += `        return {\n`;
+        content += `          url,\n`;
+        content += `          method: '${method}',\n`;
+        content += `          ...(arg.data !== undefined ? { headers: { 'Content-Type': '${escapeSingleQuoted(bodyContentType)}' }, body: arg.data } : {}),\n`;
+        if (hasQueryParams) {
+          content += `          params: arg.query,\n`;
+        }
+        content += `        };\n`;
+      } else {
+        content += `        return {\n`;
+        content += `          url,\n`;
+        content += `          method: '${method}',\n`;
+        content += `          headers: {\n`;
+        content += `            'Content-Type': '${escapeSingleQuoted(bodyContentType)}',\n`;
+        content += `          },\n`;
+        if (hasQueryParams) {
+          content += `          params: arg.query,\n`;
+        }
+        content += `          body: arg.data,\n`;
+        content += `        };\n`;
+      }
+    } else {
+      content += `        return {\n`;
+      content += `          url,\n`;
+      content += `          method: '${method}',\n`;
+
+      if (hasQueryParams) {
+        content += `          params: arg.query,\n`;
+      }
+
+      if (canHaveBody) {
+        if (endpoint.requestBody?.required === false) {
+          content += `          ...(arg.data !== undefined ? { body: arg.data } : {}),\n`;
+        } else {
+          content += `          body: arg.data,\n`;
+        }
+      }
+
+      content += `        };\n`;
     }
-
-    if (hasBody) {
-      content += `          body: arg.data,\n`;
-    }
-
-    content += `        };\n`;
     content += `      },\n`;
 
     if (endpoint.tags && endpoint.tags.length > 0) {

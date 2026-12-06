@@ -95,7 +95,7 @@ import fs from "fs";
 const log = (...args: any[]) => process.stderr.write(args.join(" ") + "\n");
 
 // ─────────────────────────────────────────────────────────────────────────────
-let packageVersion = "6.6.2";
+let packageVersion = "6.6.3";
 try {
   const candidates: string[] = [];
   if (process.argv && process.argv[1]) {

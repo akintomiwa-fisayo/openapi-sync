@@ -549,6 +549,38 @@ export default defineConfig({
 
 React Query and SWR hooks automatically synchronize with these return types.
 
+### Multipart Form-Data, Binary Uploads & Per-Request Config
+
+Generated clients automatically inspect each endpoint's OpenAPI `requestBody.content` media type across **Fetch**, **Next.js Fetch**, **Axios**, **React Query**, **SWR**, and **RTK Query**:
+
+- **`multipart/form-data`**: accepts either the typed DTO object (auto-serialized via an on-demand `toFormData` helper, including OpenAPI `encoding` JSON parts and `File`/`Blob`/`FileList`/`ArrayBuffer`/TypedArray fields) or a pre-built `FormData` instance. Fetch clients strip `Content-Type` so the runtime emits the multipart boundary automatically; Axios clients override the JSON default with `'Content-Type': 'multipart/form-data'`.
+- **`application/x-www-form-urlencoded`**: serializes via `toURLSearchParams` (or accepts `URLSearchParams` directly) with `'Content-Type': 'application/x-www-form-urlencoded'`.
+- **`application/octet-stream` & binary media types**: sends raw `File | Blob | ArrayBuffer | Uint8Array` payloads with the declared `Content-Type` instead of calling `JSON.stringify`.
+- **`format: binary` typing**: generated as `(File | Blob | string)` in TypeScript DTOs and `Blob | File | string` unions in Zod validation schemas.
+- **Axios per-request config**: every generated Axios method accepts an optional `requestConfig?: AxiosRequestConfig` parameter for `onUploadProgress`, `signal`, or custom headers.
+
+```typescript
+// multipart/form-data upload with progress tracking
+await apiClient.uploadDocument(
+  {
+    data: {
+      primaryFile: pdfFile,
+      attachments: [attachmentFile],
+      title: "Q4 Financial Report",
+      metadata: { department: "Finance", tags: ["2026"] },
+    },
+  },
+  { onUploadProgress: (e) => console.log(e.loaded, e.total) }
+);
+
+// application/octet-stream raw binary upload
+await apiClient.uploadFile({
+  url: { petId: 1 },
+  query: { additionalMetadata: "profile-photo" },
+  data: imageFile,
+});
+```
+
 ### Custom Code Preservation
 
 Generated clients support custom code sections that are preserved during regeneration:

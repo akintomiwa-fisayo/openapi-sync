@@ -1,5 +1,17 @@
 [
   {
+    "version": "6.6.3",
+    "date": "2026-12-06",
+    "type": "patch",
+    "changes": [
+      "support `multipart/form-data`, `application/x-www-form-urlencoded`, and binary (`application/octet-stream`, `image/*`, etc.) request bodies across all six client generators (`fetch`, `next-fetch`, `axios`, `react-query`, `swr`, and `rtk-query`)",
+      "emit on-demand `toFormData` (supporting `FormData` passthrough, `File`/`Blob`/`FileList`/`ArrayBuffer`/TypedArray values, nested binary fields, and OpenAPI `encoding` JSON parts) and `toURLSearchParams` helpers",
+      "type OpenAPI `format: binary` schemas as `(File | Blob | string)` in TypeScript DTOs and `Blob | File | string` unions in Zod validation schemas (`yup.mixed()` / `Joi.any()`), resolve `$ref` request bodies, and deterministically select primary media types",
+      "harden generated Fetch clients with `Headers`-normalized header merging (stripping `Content-Type` for `FormData` boundaries), safe `204`/`205`/text/empty response parsing, array query-param expansion without trailing `?`, and `GET`/`HEAD` body guards",
+      "add optional per-request `requestConfig?: AxiosRequestConfig` parameter on generated Axios methods (for `onUploadProgress`, `signal`, and custom headers) and fix `updateConfig({ headers })` to merge into `defaults.headers.common`"
+    ]
+  },
+  {
     "version": "6.6.2",
     "date": "2026-11-30",
     "type": "patch",
