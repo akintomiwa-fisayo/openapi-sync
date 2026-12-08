@@ -1,159 +1,159 @@
 {
-	"name": "openapi-sync",
-	"version": "6.5.0",
-	"description": "A powerful developer tool that automates API documentation synchronization with your codebase using OpenAPI specifications. Generates TypeScript types, fully-typed API clients (Fetch, Next.js Fetch, Axios, React Query, SWR, RTK Query), endpoint definitions, runtime validation schemas (Zod, Yup, Joi), and comprehensive documentation with enterprise-grade reliability",
-	"main": "dist/index.js",
-	"module": "dist/index.mjs",
-	"types": "dist/index.d.ts",
-	"bin": {
-		"openapi-sync": "bin/cli.js",
-		"openapi-sync-mcp": "bin/mcp.js"
-	},
-	"files": [
-		"bin",
-		"dist/**/*.js",
-		"dist/**/*.mjs",
-		"dist/**/*.d.ts",
-		"dist/**/*.d.mts",
-		"!dist/**/*.map",
-		"LICENSE",
-		"README.md",
-		"package.json",
-		"openapi.sync.schema.json",
-		"llms.txt",
-		"!website/**/*",
-		"!packages/**/*"
-	],
-	"keywords": [
-		"openapi",
-		"rest",
-		"api",
-		"swagger",
-		"typescript",
-		"ts",
-		"dts",
-		"zod",
-		"yup",
-		"joi",
-		"validation schema",
-		"validation schema generation",
-		"validation schema generator",
-		"node",
-		"codegen",
-		"generation",
-		"generator",
-		"generate types",
-		"api client",
-		"fetch",
-		"axios",
-		"react-query",
-		"tanstack query",
-		"swr",
-		"rtk-query",
-		"redux toolkit",
-		"type-safe",
-		"hooks",
-		"client generation",
-		"mcp",
-		"model-context-protocol",
-		"ai-agent",
-		"llm"
-	],
-	"exports": {
-		".": {
-			"types": "./dist/index.d.ts",
-			"import": "./dist/index.mjs",
-			"require": "./dist/index.js"
-		},
-		"./types": {
-			"types": "./dist/index.d.ts",
-			"import": "./dist/index.mjs",
-			"require": "./dist/index.js"
-		},
-		"./interactive-init": {
-			"types": "./dist/Openapi-sync/interactive-init.d.ts",
-			"import": "./dist/Openapi-sync/interactive-init.mjs",
-			"require": "./dist/Openapi-sync/interactive-init.js"
-		},
-		"./mcp": {
-			"types": "./dist/mcp/server.d.ts",
-			"import": "./dist/mcp/server.mjs",
-			"require": "./dist/mcp/server.js"
-		},
-		"./schema": "./openapi.sync.schema.json",
-		"./openapi.sync.schema.json": "./openapi.sync.schema.json",
-		"./llms": "./llms.txt",
-		"./llms.txt": "./llms.txt",
-		"./package.json": "./package.json"
-	},
-	"publishConfig": {
-		"access": "public"
-	},
-	"repository": {
-		"type": "git",
-		"url": "git+https://github.com/akintomiwa-fisayo/openapi-sync.git"
-	},
-	"homepage": "https://openapi-sync.com",
-	"bugs": {
-		"url": "https://github.com/akintomiwa-fisayo/openapi-sync/issues"
-	},
-	"scripts": {
-		"build": "rm -rf dist && tsup",
-		"prepublishOnly": "npm test && npm run build",
-		"publish-package": "npm test && npm run build && npm publish",
-		"publish:mcp": "cd packages/openapi-sync-mcp && npm publish --access public",
-		"test": "jest",
-		"test:coverage": "jest --coverage"
-	},
-	"author": "P-Technologies",
-	"license": "ISC",
-	"devDependencies": {
-		"@types/jest": "^30.0.0",
-		"@types/js-yaml": "^4.0.9",
-		"@types/lodash": "^4.17.7",
-		"@types/lodash.get": "^4.4.9",
-		"@types/lodash.isequal": "^4.5.8",
-		"@types/node": "^22.1.0",
-		"@types/prompts": "^2.4.9",
-		"jest": "^30.2.0",
-		"source-map-explorer": "^2.5.3",
-		"ts-jest": "^29.4.4",
-		"tsup": "^8.5.0",
-		"typescript": "^5.5.4",
-		"zod": "^3.23.8"
-	},
-	"dependencies": {
-		"@apidevtools/swagger-parser": "^12.0.0",
-		"@modelcontextprotocol/sdk": "^1.29.0",
-		"axios": "^1.7.3",
-		"axios-retry": "^4.5.0",
-		"curl-generator": "^0.4.2",
-		"esbuild": "0.28.1",
-		"esbuild-register": "^3.6.0",
-		"js-yaml": "^4.3.2",
-		"lodash.get": "^4.4.2",
-		"lodash.isequal": "^4.5.0",
-		"prompts": "^2.4.2",
-		"yargs": "^17.7.2"
-	},
-	"peerDependencies": {
-		"joi": ">=17.0.0",
-		"yup": ">=1.0.0",
-		"zod": ">=3.0.0"
-	},
-	"peerDependenciesMeta": {
-		"joi": {
-			"optional": true
-		},
-		"yup": {
-			"optional": true
-		},
-		"zod": {
-			"optional": true
-		}
-	},
-	"overrides": {
-		"esbuild": "0.28.1",
-		"js-yaml": "$js-yaml"
-	}
+  "name": "openapi-sync",
+  "version": "6.5.0",
+  "description": "A powerful developer tool that automates API documentation synchronization with your codebase using OpenAPI specifications. Generates TypeScript types, fully-typed API clients (Fetch, Next.js Fetch, Axios, React Query, SWR, RTK Query), endpoint definitions, runtime validation schemas (Zod, Yup, Joi), and comprehensive documentation with enterprise-grade reliability",
+  "main": "dist/index.js",
+  "module": "dist/index.mjs",
+  "types": "dist/index.d.ts",
+  "bin": {
+    "openapi-sync": "bin/cli.js",
+    "openapi-sync-mcp": "bin/mcp.js"
+  },
+  "files": [
+    "bin",
+    "dist/**/*.js",
+    "dist/**/*.mjs",
+    "dist/**/*.d.ts",
+    "dist/**/*.d.mts",
+    "!dist/**/*.map",
+    "LICENSE",
+    "README.md",
+    "package.json",
+    "openapi.sync.schema.json",
+    "llms.txt",
+    "!website/**/*",
+    "!packages/**/*"
+  ],
+  "keywords": [
+    "openapi",
+    "rest",
+    "api",
+    "swagger",
+    "typescript",
+    "ts",
+    "dts",
+    "zod",
+    "yup",
+    "joi",
+    "validation schema",
+    "validation schema generation",
+    "validation schema generator",
+    "node",
+    "codegen",
+    "generation",
+    "generator",
+    "generate types",
+    "api client",
+    "fetch",
+    "axios",
+    "react-query",
+    "tanstack query",
+    "swr",
+    "rtk-query",
+    "redux toolkit",
+    "type-safe",
+    "hooks",
+    "client generation",
+    "mcp",
+    "model-context-protocol",
+    "ai-agent",
+    "llm"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.js"
+    },
+    "./types": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.js"
+    },
+    "./interactive-init": {
+      "types": "./dist/Openapi-sync/interactive-init.d.ts",
+      "import": "./dist/Openapi-sync/interactive-init.mjs",
+      "require": "./dist/Openapi-sync/interactive-init.js"
+    },
+    "./mcp": {
+      "types": "./dist/mcp/server.d.ts",
+      "import": "./dist/mcp/server.mjs",
+      "require": "./dist/mcp/server.js"
+    },
+    "./schema": "./openapi.sync.schema.json",
+    "./openapi.sync.schema.json": "./openapi.sync.schema.json",
+    "./llms": "./llms.txt",
+    "./llms.txt": "./llms.txt",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/akintomiwa-fisayo/openapi-sync.git"
+  },
+  "homepage": "https://openapi-sync.com",
+  "bugs": {
+    "url": "https://github.com/akintomiwa-fisayo/openapi-sync/issues"
+  },
+  "scripts": {
+    "build": "node init && rm -rf dist && tsup",
+    "prepublishOnly": "npm test && npm run build",
+    "publish-package": "npm test && npm run build && npm publish",
+    "publish:mcp": "cd packages/openapi-sync-mcp && npm publish --access public",
+    "test": "jest",
+    "test:coverage": "jest --coverage"
+  },
+  "author": "P-Technologies",
+  "license": "ISC",
+  "devDependencies": {
+    "@types/jest": "^30.0.0",
+    "@types/js-yaml": "^4.0.9",
+    "@types/lodash": "^4.17.7",
+    "@types/lodash.get": "^4.4.9",
+    "@types/lodash.isequal": "^4.5.8",
+    "@types/node": "^22.1.0",
+    "@types/prompts": "^2.4.9",
+    "jest": "^30.2.0",
+    "source-map-explorer": "^2.5.3",
+    "ts-jest": "^29.4.4",
+    "tsup": "^8.5.0",
+    "typescript": "^5.5.4",
+    "zod": "^3.23.8"
+  },
+  "dependencies": {
+    "@apidevtools/swagger-parser": "^12.0.0",
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "axios": "^1.7.3",
+    "axios-retry": "^4.5.0",
+    "curl-generator": "^0.4.2",
+    "esbuild": "0.28.1",
+    "esbuild-register": "^3.6.0",
+    "js-yaml": "^4.3.2",
+    "lodash.get": "^4.4.2",
+    "lodash.isequal": "^4.5.0",
+    "prompts": "^2.4.2",
+    "yargs": "^17.7.2"
+  },
+  "peerDependencies": {
+    "joi": ">=17.0.0",
+    "yup": ">=1.0.0",
+    "zod": ">=3.0.0"
+  },
+  "peerDependenciesMeta": {
+    "joi": {
+      "optional": true
+    },
+    "yup": {
+      "optional": true
+    },
+    "zod": {
+      "optional": true
+    }
+  },
+  "overrides": {
+    "esbuild": "0.28.1",
+    "js-yaml": "$js-yaml"
+  }
 }
