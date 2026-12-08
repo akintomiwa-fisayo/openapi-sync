@@ -1,5 +1,4 @@
 node_modules
-.env
 dist
 experiments
 inputed
@@ -20,3 +19,4 @@ bundle-stats.html
 bundle-stats.json
 bundle-stats.tsv
 BUNDLE_ANALYSIS.md
+config.bat
