@@ -3,6 +3,7 @@ import path from "path";
 import { IConfig, IApiSource, ISpecAuth, PresetName } from "../types";
 import { applyPreset, PRESETS } from "./presets";
 import { serializeObjectToTs } from "./interactive-init";
+import { validateApiName } from "../helpers";
 
 /**
  * Extract an ISpecAuth object from CLI argv flags.
@@ -111,7 +112,8 @@ export function buildConfigFromCli(
   const apiUrlOrFile = argv?.["api-url"] ?? argv?.apiUrl ?? argv?.["api-file"] ?? argv?.apiFile;
   if (apiUrlOrFile) {
     const url = String(apiUrlOrFile).trim();
-    const name = argv?.["api-name"] ?? argv?.apiName ?? (argv?.api && !argv.api.includes("=") && !argv.api.startsWith("http") ? argv.api : "api");
+    const rawName = argv?.["api-name"] ?? argv?.apiName ?? (argv?.api && !argv.api.includes("=") && !argv.api.startsWith("http") ? argv.api : "api");
+    const name = validateApiName(rawName);
     cliApis[name] = auth ? { url, auth } : url;
   }
 
@@ -120,16 +122,16 @@ export function buildConfigFromCli(
     const apiArgs = Array.isArray(argv.api) ? argv.api : [argv.api];
     for (const item of apiArgs) {
       if (typeof item === "string" && item.includes("=")) {
-        const [k, v] = item.split("=");
-        const trimmedK = k.trim();
-        const trimmedV = v.trim();
+        const eqIdx = item.indexOf("=");
+        const trimmedK = item.slice(0, eqIdx).trim();
+        const trimmedV = item.slice(eqIdx + 1).trim();
         if (trimmedK && trimmedV) {
-          cliApis[trimmedK] = auth ? { url: trimmedV, auth } : trimmedV;
+          cliApis[validateApiName(trimmedK)] = auth ? { url: trimmedV, auth } : trimmedV;
         }
       } else if (typeof item === "string" && (item.startsWith("http://") || item.startsWith("https://") || item.endsWith(".json") || item.endsWith(".yaml") || item.endsWith(".yml"))) {
         // Direct URL passed to --api
-        const name = argv["api-name"] || argv.apiName || "api";
-        cliApis[name] = auth ? { url: item, auth } : item;
+        const rawName = argv["api-name"] || argv.apiName || "api";
+        cliApis[validateApiName(rawName)] = auth ? { url: item, auth } : item;
       }
     }
   }

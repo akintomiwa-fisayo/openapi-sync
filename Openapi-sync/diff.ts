@@ -12,11 +12,11 @@ import {
   SpecChangeItem,
   SpecDiffResult,
 } from "../types";
-import { isJson, yamlStringToJson } from "../helpers";
+import { isJson, isPlainObject, redactUrl, yamlStringToJson } from "../helpers";
 import { makeLogger } from "../logger";
 import { tryLoadConfig } from "./config-loader";
 import { buildAuthConfig, extractApiAuth, extractApiUrl } from "./spec-auth";
-import { SpecFetchError, UnknownApiError } from "../errors";
+import { ConfigValidationError, SpecFetchError, UnknownApiError } from "../errors";
 import {
   computeSpecHash,
   extractSpecMetadata,
@@ -37,7 +37,14 @@ function resolveJsonPointer(root: Record<string, any>, pointer: string): any {
     .map((part) => part.replace(/~1/g, "/").replace(/~0/g, "~"));
   let current: any = root;
   for (const part of parts) {
-    if (current && typeof current === "object" && part in current) {
+    if (part === "__proto__" || part === "constructor" || part === "prototype") {
+      return undefined;
+    }
+    if (
+      current &&
+      typeof current === "object" &&
+      Object.prototype.hasOwnProperty.call(current, part)
+    ) {
       current = current[part];
     } else {
       return undefined;
@@ -687,6 +694,17 @@ function extractResponseMediaSchemas(
   return {};
 }
 
+function compileDiffRegex(pattern: string, field: string): RegExp {
+  try {
+    return new RegExp(pattern);
+  } catch (err: any) {
+    throw new ConfigValidationError(
+      field,
+      `Invalid regular expression "${pattern}": ${err?.message || String(err)}`
+    );
+  }
+}
+
 function shouldExcludeForDiff(
   endpointPath: string,
   method: string,
@@ -706,7 +724,9 @@ function shouldExcludeForDiff(
         ? includeConfig.endpoints.some((ep) => {
             const methodMatches = !ep.method || ep.method.toLowerCase() === method.toLowerCase();
             if (ep.path) return endpointPath === ep.path && methodMatches;
-            if (ep.regex) return new RegExp(ep.regex).test(endpointPath) && methodMatches;
+            if (ep.regex) {
+              return compileDiffRegex(ep.regex, "endpoints.include.endpoints.regex").test(endpointPath) && methodMatches;
+            }
             return false;
           })
         : true;
@@ -721,7 +741,9 @@ function shouldExcludeForDiff(
       const excluded = excludeConfig.endpoints.some((ep) => {
         const methodMatches = !ep.method || ep.method.toLowerCase() === method.toLowerCase();
         if (ep.path) return endpointPath === ep.path && methodMatches;
-        if (ep.regex) return new RegExp(ep.regex).test(endpointPath) && methodMatches;
+        if (ep.regex) {
+          return compileDiffRegex(ep.regex, "endpoints.exclude.endpoints.regex").test(endpointPath) && methodMatches;
+        }
         return false;
       });
       if (excluded) return true;
@@ -1129,7 +1151,12 @@ async function fetchAndParseSpecSource(
   if (isUrl) {
     try {
       const authConfig = buildAuthConfig(specAuth);
-      const response = await axios.get(specUrl, { timeout: 15000, ...authConfig });
+      const response = await axios.get(specUrl, {
+        timeout: 15000,
+        maxContentLength: 50 * 1024 * 1024,
+        maxBodyLength: 50 * 1024 * 1024,
+        ...authConfig,
+      });
       rawData = response.data;
     } catch (err: any) {
       throw new SpecFetchError(specUrl, err);
@@ -1142,7 +1169,14 @@ async function fetchAndParseSpecSource(
   }
 
   const normalized = isJson(rawData) ? rawData : yamlStringToJson(rawData);
-  return (await SwaggerParser.parse(normalized)) as IOpenApiSpec;
+  if (!isPlainObject(normalized)) {
+    throw new Error(
+      typeof rawData === "string" && /^\s*<(?:!doctype|html)/i.test(rawData)
+        ? `Received HTML instead of a valid JSON/YAML OpenAPI specification from "${redactUrl(specUrl)}".`
+        : `Spec content from "${redactUrl(specUrl)}" did not parse into a valid JSON or YAML OpenAPI object.`
+    );
+  }
+  return (await SwaggerParser.parse(normalized as any)) as IOpenApiSpec;
 }
 
 /**
@@ -1180,8 +1214,8 @@ export async function DiffSpecs(options?: DiffSpecsOptions): Promise<SpecDiffRes
       result.apis[targetName] = {
         apiName: targetName,
         hasBaseline: true,
-        baselineSource: options.from,
-        targetSource: options.to,
+        baselineSource: redactUrl(options.from),
+        targetSource: redactUrl(options.to),
         ...diff,
       };
       result.totalBreaking = diff.breakingCount;
@@ -1216,19 +1250,21 @@ export async function DiffSpecs(options?: DiffSpecsOptions): Promise<SpecDiffRes
       const targetSource: IApiSource = options?.to || apiSource;
 
       let beforeSpec: IOpenApiSpec | null = null;
-      let baselineSource = options?.from || getRelativeSnapshotPath(apiName);
+      const safeFrom = options?.from ? redactUrl(options.from) : undefined;
+      let baselineSource = safeFrom || getRelativeSnapshotPath(apiName);
+      const safeTargetSource = redactUrl(extractApiUrl(targetSource));
 
       if (options?.from) {
         try {
           beforeSpec = await fetchAndParseSpecSource(options.from, options.auth);
         } catch (err: any) {
-          const msg = `[${apiName}] Could not load baseline spec "${options.from}": ${err.message}`;
+          const msg = `[${apiName}] Could not load baseline spec "${safeFrom}": ${err.message}`;
           result.errors.push(msg);
           result.apis[apiName] = {
             apiName,
             hasBaseline: false,
-            baselineSource: options.from,
-            targetSource: extractApiUrl(targetSource),
+            baselineSource: safeFrom!,
+            targetSource: safeTargetSource,
             identical: false,
             breakingCount: 0,
             nonBreakingCount: 0,
@@ -1249,7 +1285,7 @@ export async function DiffSpecs(options?: DiffSpecsOptions): Promise<SpecDiffRes
             apiName,
             hasBaseline: false,
             baselineSource,
-            targetSource: extractApiUrl(targetSource),
+            targetSource: safeTargetSource,
             identical: false,
             breakingCount: 0,
             nonBreakingCount: 0,
@@ -1271,7 +1307,7 @@ export async function DiffSpecs(options?: DiffSpecsOptions): Promise<SpecDiffRes
           apiName,
           hasBaseline: true,
           baselineSource,
-          targetSource: extractApiUrl(targetSource),
+          targetSource: safeTargetSource,
           identical: false,
           breakingCount: 0,
           nonBreakingCount: 0,
@@ -1287,7 +1323,7 @@ export async function DiffSpecs(options?: DiffSpecsOptions): Promise<SpecDiffRes
         apiName,
         hasBaseline: true,
         baselineSource,
-        targetSource: extractApiUrl(targetSource),
+        targetSource: safeTargetSource,
         ...diff,
       };
       result.totalBreaking += diff.breakingCount;

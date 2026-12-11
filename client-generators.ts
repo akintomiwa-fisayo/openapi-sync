@@ -1,6 +1,12 @@
 import { Method } from "axios";
 import { IConfigClientGeneration } from "./types";
-import { escapeJsDoc } from "./helpers";
+import {
+  escapeJsDoc,
+  escapeJsTemplateLiteral,
+  escapeSingleQuotedJsString,
+  sanitizeTsIdentifier,
+  serializeJsString,
+} from "./helpers";
 
 /**
  * Format an endpoint's JSDoc block with escaped comment-closing sequences.
@@ -17,7 +23,7 @@ const buildEndpointJsDoc = (
         lines.push(`${indent} * ${line}`);
       });
   }
-  lines.push(`${indent} * @method ${endpoint.method.toUpperCase()}`);
+  lines.push(`${indent} * @method ${escapeJsDoc(endpoint.method.toUpperCase())}`);
   lines.push(`${indent} * @path ${escapeJsDoc(endpoint.path)}`);
   if (endpoint.tags && endpoint.tags.length > 0) {
     lines.push(
@@ -100,12 +106,15 @@ export const isUrlEncodedContentType = (contentType?: string): boolean =>
       /^application\/x-www-form-urlencoded\b/i.test(contentType.trim())
   );
 
-const escapeSingleQuoted = (str: string): string =>
-  str
-    .replace(/\\/g, "\\\\")
-    .replace(/'/g, "\\'")
-    .replace(/\r/g, "\\r")
-    .replace(/\n/g, "\\n");
+const ALLOWED_AXIOS_METHODS = new Set([
+  "get",
+  "post",
+  "put",
+  "delete",
+  "patch",
+  "head",
+  "options",
+]);
 
 const isValidIdentifier = (name: string): boolean =>
   /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name);
@@ -301,7 +310,7 @@ const generateInlineParamType = (
   const paramTypes = allParams.map((param) => {
     const tsType = typeMap[param.type || "string"] || "any";
     const optional = param.required ? "" : "?";
-    return `${param.name}${optional}: ${tsType}`;
+    return `${formatPropKey(param.name)}${optional}: ${tsType}`;
   });
 
   return `{ ${paramTypes.join("; ")} }`;
@@ -414,11 +423,32 @@ export const filterEndpoints = (
  */
 export const generateUrlPath = (path: string, hasParams: boolean): string => {
   if (!hasParams) {
-    return `\`${path}\``;
+    return `\`${escapeJsTemplateLiteral(path)}\``;
   }
 
-  // Convert OpenAPI path parameters to template literals
-  const convertedPath = path.replace(/\{([^}]+)\}/g, "${params.$1}");
+  let convertedPath = "";
+  const paramRegex = /\{([^}]+)\}/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = paramRegex.exec(path)) !== null) {
+    if (match.index > 0 && path[match.index - 1] === "$") {
+      convertedPath += escapeJsTemplateLiteral(
+        path.slice(lastIndex, paramRegex.lastIndex)
+      );
+      lastIndex = paramRegex.lastIndex;
+      continue;
+    }
+    if (match.index > lastIndex) {
+      convertedPath += escapeJsTemplateLiteral(
+        path.slice(lastIndex, match.index)
+      );
+    }
+    convertedPath += `\${${formatPropAccess("params", match[1])}}`;
+    lastIndex = paramRegex.lastIndex;
+  }
+  if (lastIndex < path.length) {
+    convertedPath += escapeJsTemplateLiteral(path.slice(lastIndex));
+  }
   return `\`${convertedPath}\``;
 };
 
@@ -530,7 +560,7 @@ export const generateFetchClient = (
 ): string => {
   const isNext = Boolean(config.next || (config as any).type === "next-fetch");
   const isObjectEndpoint = endpointValueType === "object";
-  const baseURL = config.baseURL || "";
+  const baseURL = typeof config.baseURL === "string" ? config.baseURL : "";
   const authConfig = config.auth;
 
   let content = isNext ? `// Generated Next.js Fetch Client\n` : `// Generated Fetch API Client\n`;
@@ -554,7 +584,8 @@ export const generateFetchClient = (
   // Generate endpoints import with aliases to avoid naming conflicts
   content += `import {\n`;
   endpoints.forEach((endpoint) => {
-    content += `  ${endpoint.name} as ${endpoint.name}_endpoint,\n`;
+    const safeName = sanitizeTsIdentifier(endpoint.name, "endpoint");
+    content += `  ${safeName} as ${safeName}_endpoint,\n`;
   });
   content += `} from '../endpoints';\n\n`;
 
@@ -594,7 +625,7 @@ export const generateFetchClient = (
 
   // Generate global config
   content += `let globalConfig: ApiConfig = {\n`;
-  content += `  baseURL: "${baseURL}",\n`;
+  content += `  baseURL: ${serializeJsString(baseURL)},\n`;
   content += `};\n\n`;
 
   content += `export const setApiConfig = (config: Partial<ApiConfig>) => {\n`;
@@ -655,7 +686,7 @@ export const generateFetchClient = (
       const authKeyName = authConfig.name || "X-API-Key";
       if (authConfig.in === "header" || !authConfig.in) {
         content += `  if (globalConfig.auth?.apiKey) {\n`;
-        content += `    headers.set('${escapeSingleQuoted(authKeyName)}', globalConfig.auth.apiKey);\n`;
+        content += `    headers.set('${escapeSingleQuotedJsString(authKeyName)}', globalConfig.auth.apiKey);\n`;
         content += `  }\n\n`;
       }
     }
@@ -715,7 +746,7 @@ export const generateFetchClient = (
 
   // Generate endpoint functions
   endpoints.forEach((endpoint) => {
-    const funcName = endpoint.name;
+    const funcName = sanitizeTsIdentifier(endpoint.name, "endpoint");
     const pathParams =
       endpoint.parameters?.filter((p) => p.in === "path") || [];
     const queryParams =
@@ -726,6 +757,7 @@ export const generateFetchClient = (
       hasQueryParams && queryParams.every((p) => !p.required);
     const hasBody = !!endpoint.requestBody;
     const methodUpper = endpoint.method.toUpperCase();
+    const safeMethodUpper = escapeSingleQuotedJsString(methodUpper);
     const canHaveBody =
       hasBody && methodUpper !== "GET" && methodUpper !== "HEAD";
     const hasParams = hasPathParams || hasQueryParams || hasBody;
@@ -785,7 +817,7 @@ export const generateFetchClient = (
 
     // Build URL using imported endpoint function
     const urlExpression = buildEndpointUrlExpression(
-      `${endpoint.name}_endpoint`,
+      `${funcName}_endpoint`,
       pathParams,
       "url.",
       isObjectEndpoint
@@ -799,7 +831,7 @@ export const generateFetchClient = (
       const qIndent = allQueryOptional ? "    " : "  ";
       queryParams.forEach((param) => {
         const qAccess = formatPropAccess("query", param.name);
-        const escapedName = escapeSingleQuoted(param.name);
+        const escapedName = escapeSingleQuotedJsString(param.name);
         if (param.required) {
           content += `${qIndent}if (Array.isArray(${qAccess})) {\n`;
           content += `${qIndent}  (${qAccess} as any[]).forEach((v) => { if (v !== undefined && v !== null) queryParams.append('${escapedName}', String(v)); });\n`;
@@ -839,14 +871,14 @@ export const generateFetchClient = (
       if (endpoint.requestBody?.required === false) {
         content += `  const formData = data !== undefined ? ${toFormDataCall} : undefined;\n`;
         content += `  return fetchAPI<T>(_url, {\n`;
-        content += `    method: '${methodUpper}',\n`;
+        content += `    method: '${safeMethodUpper}',\n`;
         content += `    ...(options || {}),\n`;
         content += `    ...(formData !== undefined ? { body: formData } : {}),\n`;
         content += `  });\n`;
       } else {
         content += `  const formData = ${toFormDataCall};\n`;
         content += `  return fetchAPI<T>(_url, {\n`;
-        content += `    method: '${methodUpper}',\n`;
+        content += `    method: '${safeMethodUpper}',\n`;
         content += `    ...(options || {}),\n`;
         content += `    body: formData,\n`;
         content += `  });\n`;
@@ -857,7 +889,7 @@ export const generateFetchClient = (
       content += `    requestHeaders.set('Content-Type', 'application/x-www-form-urlencoded');\n`;
       content += `  }\n`;
       content += `  return fetchAPI<T>(_url, {\n`;
-      content += `    method: '${methodUpper}',\n`;
+      content += `    method: '${safeMethodUpper}',\n`;
       content += `    ...(options || {}),\n`;
       content += `    headers: requestHeaders,\n`;
       if (endpoint.requestBody?.required === false) {
@@ -869,10 +901,10 @@ export const generateFetchClient = (
     } else if (canHaveBody && bodyContentType) {
       content += `  const requestHeaders = new Headers(options?.headers);\n`;
       content += `  if (data !== undefined && !requestHeaders.has('content-type')) {\n`;
-      content += `    requestHeaders.set('Content-Type', '${escapeSingleQuoted(bodyContentType)}');\n`;
+      content += `    requestHeaders.set('Content-Type', '${escapeSingleQuotedJsString(bodyContentType)}');\n`;
       content += `  }\n`;
       content += `  return fetchAPI<T>(_url, {\n`;
-      content += `    method: '${methodUpper}',\n`;
+      content += `    method: '${safeMethodUpper}',\n`;
       content += `    ...(options || {}),\n`;
       content += `    headers: requestHeaders,\n`;
       if (endpoint.requestBody?.required === false) {
@@ -883,7 +915,7 @@ export const generateFetchClient = (
       content += `  });\n`;
     } else {
       content += `  return fetchAPI<T>(_url, {\n`;
-      content += `    method: '${methodUpper}',\n`;
+      content += `    method: '${safeMethodUpper}',\n`;
       content += `    ...(options || {}),\n`;
       if (canHaveBody) {
         if (endpoint.requestBody?.required === false) {
@@ -903,7 +935,7 @@ export const generateFetchClient = (
     content += `const apiClient = {\n`;
     content += `  setApiConfig,\n`;
     endpoints.forEach((endpoint) => {
-      content += `  ${endpoint.name},\n`;
+      content += `  ${sanitizeTsIdentifier(endpoint.name, "endpoint")},\n`;
     });
     content += `};\n\n`;
     content += `export default apiClient;\n`;
@@ -939,7 +971,7 @@ export const generateAxiosClient = (
   exportOnlyClass: boolean = false,
   endpointValueType: "string" | "object" = "string"
 ): string => {
-  const baseURL = config.baseURL || "";
+  const baseURL = typeof config.baseURL === "string" ? config.baseURL : "";
   const authConfig = config.auth;
   const isObjectEndpoint = endpointValueType === "object";
 
@@ -966,7 +998,7 @@ export const generateAxiosClient = (
   // Generate endpoints import
   content += `import {\n`;
   endpoints.forEach((endpoint) => {
-    content += `  ${endpoint.name},\n`;
+    content += `  ${sanitizeTsIdentifier(endpoint.name, "endpoint")},\n`;
   });
   content += `} from '../endpoints';\n\n`;
 
@@ -1001,7 +1033,7 @@ export const generateAxiosClient = (
 
   content += `  constructor(config: ApiConfig = {}, customClient?: AxiosInstance) {\n`;
   content += `    this.client = customClient || config.axiosInstance || axios.create({\n`;
-  content += `      baseURL: config.baseURL || "${baseURL}",\n`;
+  content += `      baseURL: config.baseURL || ${serializeJsString(baseURL)},\n`;
   content += `      timeout: config.timeout || 30000,\n`;
   content += `      headers: {\n`;
   content += `        'Content-Type': 'application/json',\n`;
@@ -1056,7 +1088,7 @@ export const generateAxiosClient = (
 
   // Generate endpoint methods
   endpoints.forEach((endpoint) => {
-    const funcName = endpoint.name;
+    const funcName = sanitizeTsIdentifier(endpoint.name, "endpoint");
     const pathParams =
       endpoint.parameters?.filter((p) => p.in === "path") || [];
     const queryParams =
@@ -1125,7 +1157,7 @@ export const generateAxiosClient = (
 
     // Build URL using imported endpoint function
     const urlExpression = buildEndpointUrlExpression(
-      endpoint.name,
+      funcName,
       pathParams,
       "url.",
       isObjectEndpoint
@@ -1181,13 +1213,13 @@ export const generateAxiosClient = (
       if (endpoint.requestBody?.required === false) {
         content += `    const config: AxiosRequestConfig = {\n`;
         content += `      ...requestConfig,\n`;
-        content += `      ...(data !== undefined ? { headers: { 'Content-Type': '${escapeSingleQuoted(bodyContentType)}', ...requestConfig?.headers } } : {}),\n`;
+        content += `      ...(data !== undefined ? { headers: { 'Content-Type': '${escapeSingleQuotedJsString(bodyContentType)}', ...requestConfig?.headers } } : {}),\n`;
         content += `    };\n`;
       } else {
         content += `    const config: AxiosRequestConfig = {\n`;
         content += `      ...requestConfig,\n`;
         content += `      headers: {\n`;
-        content += `        'Content-Type': '${escapeSingleQuoted(bodyContentType)}',\n`;
+        content += `        'Content-Type': '${escapeSingleQuotedJsString(bodyContentType)}',\n`;
         content += `        ...requestConfig?.headers,\n`;
         content += `      },\n`;
         content += `    };\n`;
@@ -1200,7 +1232,10 @@ export const generateAxiosClient = (
     }
 
     // Make request
-    const methodLower = endpoint.method.toLowerCase();
+    const rawMethodLower = endpoint.method.toLowerCase();
+    const methodLower = ALLOWED_AXIOS_METHODS.has(rawMethodLower)
+      ? rawMethodLower
+      : "get";
     const isBodyMethod = ["post", "put", "patch"].includes(methodLower);
 
     if (!isBodyMethod && hasBody) {
@@ -1318,6 +1353,8 @@ export const generateReactQueryHooks = (
 
   // Generate hooks for each endpoint
   endpoints.forEach((endpoint) => {
+    const safeEpName = sanitizeTsIdentifier(endpoint.name, "endpoint");
+    const safeKeyName = escapeSingleQuotedJsString(safeEpName);
     const method = endpoint.method.toUpperCase();
     const isQuery = method === "GET";
     const isMutation = ["POST", "PUT", "PATCH", "DELETE"].includes(method);
@@ -1346,7 +1383,7 @@ export const generateReactQueryHooks = (
       const shouldGenerateInfinite = isPaginated && enableInfinite;
       // Generate useQuery hook
       const hookName = `use${
-        endpoint.name.charAt(0).toUpperCase() + endpoint.name.slice(1)
+        safeEpName.charAt(0).toUpperCase() + safeEpName.slice(1)
       }`;
 
       content += buildEndpointJsDoc(endpoint);
@@ -1385,8 +1422,8 @@ export const generateReactQueryHooks = (
         content += `  options?: Omit<UseQueryOptions<${responseType}>, 'queryKey' | 'queryFn'>\n`;
         content += `) {\n`;
         content += `  return useQuery({\n`;
-        content += `    queryKey: ['${endpoint.name}', params],\n`;
-        content += `    queryFn: () => apiClient.${endpoint.name}(params),\n`;
+        content += `    queryKey: ['${safeKeyName}', params],\n`;
+        content += `    queryFn: () => apiClient.${safeEpName}(params),\n`;
         content += `    ...options,\n`;
         content += `  });\n`;
         content += `}\n\n`;
@@ -1395,8 +1432,8 @@ export const generateReactQueryHooks = (
         content += `  options?: Omit<UseQueryOptions<${responseType}>, 'queryKey' | 'queryFn'>\n`;
         content += `) {\n`;
         content += `  return useQuery({\n`;
-        content += `    queryKey: ['${endpoint.name}'],\n`;
-        content += `    queryFn: () => apiClient.${endpoint.name}(),\n`;
+        content += `    queryKey: ['${safeKeyName}'],\n`;
+        content += `    queryFn: () => apiClient.${safeEpName}(),\n`;
         content += `    ...options,\n`;
         content += `  });\n`;
         content += `}\n\n`;
@@ -1439,8 +1476,8 @@ export const generateReactQueryHooks = (
           content += `) {\n`;
 
           content += `  return useInfiniteQuery({\n`;
-          content += `    queryKey: ['${endpoint.name}', params],\n`;
-          content += `    queryFn: ({ pageParam = 1 }) => apiClient.${endpoint.name}({ ...params, query: { ...(params.query || {}), page: pageParam } }),\n`;
+          content += `    queryKey: ['${safeKeyName}', params],\n`;
+          content += `    queryFn: ({ pageParam = 1 }) => apiClient.${safeEpName}({ ...params, query: { ...(params.query || {}), page: pageParam } }),\n`;
           content += `    getNextPageParam: (lastPage) => lastPage?.nextPage ?? lastPage?.nextCursor ?? null,\n`;
           content += `    ...options,\n`;
           content += `  });\n`;
@@ -1451,8 +1488,8 @@ export const generateReactQueryHooks = (
           content += `  options?: Omit<UseInfiniteQueryOptions<${responseType}, Error, ${responseType}>, 'queryKey' | 'queryFn'>\n`;
           content += `) {\n`;
           content += `  return useInfiniteQuery({\n`;
-          content += `    queryKey: ['${endpoint.name}'],\n`;
-          content += `    queryFn: ({ pageParam = 1 }) => apiClient.${endpoint.name}({ query: { page: pageParam } }),\n`;
+          content += `    queryKey: ['${safeKeyName}'],\n`;
+          content += `    queryFn: ({ pageParam = 1 }) => apiClient.${safeEpName}({ query: { page: pageParam } }),\n`;
           content += `    getNextPageParam: (lastPage) => lastPage?.nextPage ?? lastPage?.nextCursor ?? null,\n`;
           content += `    ...options,\n`;
           content += `  });\n`;
@@ -1462,7 +1499,7 @@ export const generateReactQueryHooks = (
     } else if (isMutation && enableMutations) {
       // Generate useMutation hook
       const hookName = `use${
-        endpoint.name.charAt(0).toUpperCase() + endpoint.name.slice(1)
+        safeEpName.charAt(0).toUpperCase() + safeEpName.slice(1)
       }`;
 
       content += buildEndpointJsDoc(endpoint);
@@ -1516,7 +1553,7 @@ export const generateReactQueryHooks = (
       }
 
       content += `) => {\n`;
-      content += `      return apiClient.${endpoint.name}(${
+      content += `      return apiClient.${safeEpName}(${
         variablesType !== "void" ? "variables" : ""
       });\n`;
       content += `    },\n`;
@@ -1811,6 +1848,8 @@ export const generateSWRHooks = (
 
   // Generate hooks for each endpoint
   endpoints.forEach((endpoint) => {
+    const safeEpName = sanitizeTsIdentifier(endpoint.name, "endpoint");
+    const safeKeyName = escapeSingleQuotedJsString(safeEpName);
     const method = endpoint.method.toUpperCase();
     const isQuery = method === "GET";
     const isMutation = ["POST", "PUT", "PATCH", "DELETE"].includes(method);
@@ -1829,7 +1868,7 @@ export const generateSWRHooks = (
     if (isQuery) {
       // Generate useSWR hook
       const hookName = `use${
-        endpoint.name.charAt(0).toUpperCase() + endpoint.name.slice(1)
+        safeEpName.charAt(0).toUpperCase() + safeEpName.slice(1)
       }`;
 
       content += buildEndpointJsDoc(endpoint);
@@ -1868,8 +1907,8 @@ export const generateSWRHooks = (
         content += `  config?: SWRConfiguration<${responseType}>\n`;
         content += `) {\n`;
         content += `  return useSWR(\n`;
-        content += `    ['${endpoint.name}', params],\n`;
-        content += `    () => apiClient.${endpoint.name}(params),\n`;
+        content += `    ['${safeKeyName}', params],\n`;
+        content += `    () => apiClient.${safeEpName}(params),\n`;
         content += `    config\n`;
         content += `  );\n`;
       } else {
@@ -1877,8 +1916,8 @@ export const generateSWRHooks = (
         content += `  config?: SWRConfiguration<${responseType}>\n`;
         content += `) {\n`;
         content += `  return useSWR(\n`;
-        content += `    '${endpoint.name}',\n`;
-        content += `    () => apiClient.${endpoint.name}(),\n`;
+        content += `    '${safeKeyName}',\n`;
+        content += `    () => apiClient.${safeEpName}(),\n`;
         content += `    config\n`;
         content += `  );\n`;
       }
@@ -1886,7 +1925,7 @@ export const generateSWRHooks = (
     } else if (isMutation && enableMutations) {
       // Generate useSWRMutation hook
       const hookName = `use${
-        endpoint.name.charAt(0).toUpperCase() + endpoint.name.slice(1)
+        safeEpName.charAt(0).toUpperCase() + safeEpName.slice(1)
       }`;
 
       content += buildEndpointJsDoc(endpoint);
@@ -1939,7 +1978,7 @@ export const generateSWRHooks = (
       content += `  config?: SWRMutationConfiguration<${responseType}, Error, string, ${argsType}>\n`;
       content += `) {\n`;
       content += `  return useSWRMutation(\n`;
-      content += `    '${endpoint.name}',\n`;
+      content += `    '${safeKeyName}',\n`;
       content += `    async (_, `;
 
       if (argsType !== "void") {
@@ -1947,7 +1986,7 @@ export const generateSWRHooks = (
       }
 
       content += `) => {\n`;
-      content += `      return apiClient.${endpoint.name}(${
+      content += `      return apiClient.${safeEpName}(${
         argsType !== "void" ? "arg" : ""
       });\n`;
       content += `    },\n`;
@@ -1983,8 +2022,12 @@ export const generateRTKQuery = (
   config: IConfigClientGeneration,
   endpointValueType: "string" | "object" = "string"
 ): string => {
-  const apiName = config.rtkQuery?.apiName || "api";
-  const baseURL = config.baseURL || "";
+  const apiName = sanitizeTsIdentifier(
+    config.rtkQuery?.apiName || "api",
+    "api",
+    { allowReserved: true }
+  );
+  const baseURL = typeof config.baseURL === "string" ? config.baseURL : "";
   const isObjectEndpoint = endpointValueType === "object";
 
   let content = `// Generated RTK Query API Slice\n`;
@@ -2010,7 +2053,7 @@ export const generateRTKQuery = (
   // Generate endpoints import
   content += `import {\n`;
   endpoints.forEach((endpoint) => {
-    content += `  ${endpoint.name},\n`;
+    content += `  ${sanitizeTsIdentifier(endpoint.name, "endpoint")},\n`;
   });
   content += `} from '../endpoints';\n\n`;
 
@@ -2019,9 +2062,9 @@ export const generateRTKQuery = (
 
   // Generate API slice
   content += `const ${apiName}Api = createApi({\n`;
-  content += `  reducerPath: '${apiName}Api',\n`;
+  content += `  reducerPath: '${escapeSingleQuotedJsString(`${apiName}Api`)}',\n`;
   content += `  baseQuery: fetchBaseQuery({\n`;
-  content += `    baseUrl: '${baseURL}',\n`;
+  content += `    baseUrl: '${escapeSingleQuotedJsString(baseURL)}',\n`;
 
   if (config.auth) {
     content += `    prepareHeaders: (headers, { getState }) => {\n`;
@@ -2033,7 +2076,7 @@ export const generateRTKQuery = (
       content += `      //   headers.set('Authorization', \`Bearer \${token}\`);\n`;
     } else if (config.auth.type === "apiKey" && config.auth.in === "header") {
       content += `      //   headers.set('${
-        escapeSingleQuoted(config.auth.name || "X-API-Key")
+        escapeSingleQuotedJsString(config.auth.name || "X-API-Key")
       }', token);\n`;
     }
     content += `      // }\n`;
@@ -2045,13 +2088,15 @@ export const generateRTKQuery = (
   content += `  tagTypes: [${[
     ...new Set(endpoints.flatMap((e) => e.tags || [])),
   ]
-    .map((tag) => `'${tag}'`)
+    .map((tag) => `'${escapeSingleQuotedJsString(tag)}'`)
     .join(", ")}],\n`;
   content += `  endpoints: (builder) => ({\n`;
 
   // Generate endpoints
   endpoints.forEach((endpoint, index) => {
+    const safeEpName = sanitizeTsIdentifier(endpoint.name, "endpoint");
     const method = endpoint.method.toUpperCase();
+    const safeMethod = escapeSingleQuotedJsString(method);
     const isQuery = method === "GET";
     const pathParams =
       endpoint.parameters?.filter((p) => p.in === "path") || [];
@@ -2065,7 +2110,7 @@ export const generateRTKQuery = (
     const canHaveBody = hasBody && method !== "GET" && method !== "HEAD";
     const responseType = resolveEndpointReturnType(endpoint, config);
 
-    content += `    ${endpoint.name}: builder.${
+    content += `    ${safeEpName}: builder.${
       isQuery ? "query" : "mutation"
     }<\n`;
     content += `      ${responseType},\n`;
@@ -2119,7 +2164,7 @@ export const generateRTKQuery = (
 
     // Build URL using imported endpoint function
     const urlExpression = buildEndpointUrlExpression(
-      endpoint.name,
+      safeEpName,
       pathParams,
       "arg.url.",
       isObjectEndpoint
@@ -2142,7 +2187,7 @@ export const generateRTKQuery = (
       }
       content += `        return {\n`;
       content += `          url,\n`;
-      content += `          method: '${method}',\n`;
+      content += `          method: '${safeMethod}',\n`;
       if (hasQueryParams) {
         content += `          params: arg.query,\n`;
       }
@@ -2157,7 +2202,7 @@ export const generateRTKQuery = (
         content += `        const body = arg.data !== undefined ? toURLSearchParams(arg.data) : undefined;\n`;
         content += `        return {\n`;
         content += `          url,\n`;
-        content += `          method: '${method}',\n`;
+        content += `          method: '${safeMethod}',\n`;
         content += `          ...(body !== undefined ? { headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body } : {}),\n`;
         if (hasQueryParams) {
           content += `          params: arg.query,\n`;
@@ -2167,7 +2212,7 @@ export const generateRTKQuery = (
         content += `        const body = toURLSearchParams(arg.data);\n`;
         content += `        return {\n`;
         content += `          url,\n`;
-        content += `          method: '${method}',\n`;
+        content += `          method: '${safeMethod}',\n`;
         content += `          headers: {\n`;
         content += `            'Content-Type': 'application/x-www-form-urlencoded',\n`;
         content += `          },\n`;
@@ -2181,8 +2226,8 @@ export const generateRTKQuery = (
       if (endpoint.requestBody?.required === false) {
         content += `        return {\n`;
         content += `          url,\n`;
-        content += `          method: '${method}',\n`;
-        content += `          ...(arg.data !== undefined ? { headers: { 'Content-Type': '${escapeSingleQuoted(bodyContentType)}' }, body: arg.data } : {}),\n`;
+        content += `          method: '${safeMethod}',\n`;
+        content += `          ...(arg.data !== undefined ? { headers: { 'Content-Type': '${escapeSingleQuotedJsString(bodyContentType)}' }, body: arg.data } : {}),\n`;
         if (hasQueryParams) {
           content += `          params: arg.query,\n`;
         }
@@ -2190,9 +2235,9 @@ export const generateRTKQuery = (
       } else {
         content += `        return {\n`;
         content += `          url,\n`;
-        content += `          method: '${method}',\n`;
+        content += `          method: '${safeMethod}',\n`;
         content += `          headers: {\n`;
-        content += `            'Content-Type': '${escapeSingleQuoted(bodyContentType)}',\n`;
+        content += `            'Content-Type': '${escapeSingleQuotedJsString(bodyContentType)}',\n`;
         content += `          },\n`;
         if (hasQueryParams) {
           content += `          params: arg.query,\n`;
@@ -2203,7 +2248,7 @@ export const generateRTKQuery = (
     } else {
       content += `        return {\n`;
       content += `          url,\n`;
-      content += `          method: '${method}',\n`;
+      content += `          method: '${safeMethod}',\n`;
 
       if (hasQueryParams) {
         content += `          params: arg.query,\n`;
@@ -2222,10 +2267,11 @@ export const generateRTKQuery = (
     content += `      },\n`;
 
     if (endpoint.tags && endpoint.tags.length > 0) {
+      const safeTag = escapeSingleQuotedJsString(endpoint.tags[0]);
       if (isQuery) {
-        content += `      providesTags: ['${endpoint.tags[0]}'],\n`;
+        content += `      providesTags: ['${safeTag}'],\n`;
       } else {
-        content += `      invalidatesTags: ['${endpoint.tags[0]}'],\n`;
+        content += `      invalidatesTags: ['${safeTag}'],\n`;
       }
     }
 

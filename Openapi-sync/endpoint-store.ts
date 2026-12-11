@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { EndpointInfo } from "../client-generators";
+import { isPlainObject } from "../helpers";
 
 /**
  * In-memory store for endpoint information collected during OpenAPI sync.
@@ -22,8 +23,13 @@ let endpointStore: Record<string, EndpointInfo[]> = {};
  * 
  * @public
  */
-export const storeEndpoints = (apiName: string, endpoints: EndpointInfo[]) => {
+export const storeEndpoints = (
+  apiName: string,
+  endpoints: EndpointInfo[],
+  persistToDisk = true
+) => {
   endpointStore[apiName] = endpoints;
+  if (!persistToDisk) return;
   try {
     const dir = path.join(process.cwd(), ".openapi-sync");
     if (!fs.existsSync(dir)) {
@@ -33,7 +39,10 @@ export const storeEndpoints = (apiName: string, endpoints: EndpointInfo[]) => {
     let allEndpoints: Record<string, EndpointInfo[]> = {};
     if (fs.existsSync(endpointsFilePath)) {
       try {
-        allEndpoints = JSON.parse(fs.readFileSync(endpointsFilePath, "utf-8")) || {};
+        const parsed = JSON.parse(fs.readFileSync(endpointsFilePath, "utf-8"));
+        if (isPlainObject(parsed)) {
+          allEndpoints = parsed;
+        }
       } catch (_) {}
     }
     allEndpoints[apiName] = endpoints;
@@ -62,7 +71,7 @@ export const getStoredEndpoints = (apiName: string): EndpointInfo[] => {
     const endpointsFilePath = path.join(process.cwd(), ".openapi-sync", "endpoints.json");
     if (fs.existsSync(endpointsFilePath)) {
       const data = JSON.parse(fs.readFileSync(endpointsFilePath, "utf-8"));
-      if (data && Array.isArray(data[apiName]) && data[apiName].length > 0) {
+      if (isPlainObject(data) && Array.isArray(data[apiName]) && data[apiName].length > 0) {
         endpointStore[apiName] = data[apiName];
         return endpointStore[apiName];
       }
@@ -87,7 +96,7 @@ export const getAllStoredEndpoints = (): Record<string, EndpointInfo[]> => {
     const endpointsFilePath = path.join(process.cwd(), ".openapi-sync", "endpoints.json");
     if (fs.existsSync(endpointsFilePath)) {
       const data = JSON.parse(fs.readFileSync(endpointsFilePath, "utf-8"));
-      if (data && typeof data === "object") {
+      if (isPlainObject(data)) {
         return { ...data, ...endpointStore };
       }
     }

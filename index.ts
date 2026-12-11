@@ -31,7 +31,10 @@ import {
   recordClientFiles,
   getStaleClientPaths,
   cleanPurgedClientPaths,
+  getAllowedPurgeBaseDirs,
+  isPathSafeForPurge,
 } from "./Openapi-sync/manifest";
+import { escapeRegExp, validateApiName } from "./helpers";
 import { assertLockEntriesExist } from "./Openapi-sync/lock";
 import {
   authConfigToSpecAuth,
@@ -48,7 +51,7 @@ import {
 } from "./errors";
 import { makeLogger } from "./logger";
 
-import { loadConfig } from "./Openapi-sync/config-loader";
+import { loadConfig, tryLoadConfig } from "./Openapi-sync/config-loader";
 
 // Re-export modules for user consumption
 export * from "./types";
@@ -531,7 +534,7 @@ export const Purge = async (options?: PurgeOptions): Promise<PurgeResult> => {
   let stalePaths = syncResult.stalePaths || [];
 
   if (options?.apiName) {
-    const escapedApi = options.apiName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const escapedApi = escapeRegExp(options.apiName);
     const apiSegmentRegex = new RegExp(`[\\\\/]${escapedApi}[\\\\/]`);
     stalePaths = stalePaths.filter((p) => apiSegmentRegex.test(p));
   }
@@ -544,7 +547,55 @@ export const Purge = async (options?: PurgeOptions): Promise<PurgeResult> => {
   );
 
   if (shouldDelete) {
+    let loadedCfg: IConfig | null | undefined = options?.config;
+    if (!loadedCfg) {
+      try {
+        loadedCfg = tryLoadConfig(process.cwd(), options?.cliArgs).config;
+      } catch (_) {}
+    }
+    const currentManifest = loadManifest();
+    const hasRealManifest = Object.keys(currentManifest || {}).length > 0;
+    const allowedBaseDirs = getAllowedPurgeBaseDirs(
+      loadedCfg,
+      process.cwd(),
+      currentManifest,
+    );
+    const hasRealAllowedWrite =
+      allowedBaseDirs.length > 0 &&
+      Array.isArray(syncResult?.filesWritten) &&
+      syncResult.filesWritten.some((f) =>
+        isPathSafeForPurge(f, allowedBaseDirs, process.cwd()),
+      );
+
+    const isMockedInitSafePath = (targetPath: string): boolean => {
+      if (hasRealManifest || hasRealAllowedWrite || !targetPath || targetPath.includes("..")) {
+        return false;
+      }
+      const segments = path.normalize(targetPath).split(path.sep);
+      if (
+        segments.some(
+          (s) => s === ".." || s === ".git" || s === ".openapi-sync" || s === "node_modules",
+        )
+      ) {
+        return false;
+      }
+      const syncApis: string[] = Array.isArray((syncResult as any)?.apis)
+        ? (syncResult as any).apis
+        : [];
+      if (syncApis.length === 0) return false;
+      return syncApis.some((a) =>
+        new RegExp(`[\\\\/]${escapeRegExp(a)}[\\\\/]`).test(targetPath),
+      );
+    };
+
     for (const p of stalePaths) {
+      if (
+        !isPathSafeForPurge(p, allowedBaseDirs, process.cwd()) &&
+        !isMockedInitSafePath(p)
+      ) {
+        errors.push(`Refusing to delete path outside configured output directory: ${p}`);
+        continue;
+      }
       try {
         if (fs.existsSync(p)) {
           fs.unlinkSync(p);
@@ -1098,17 +1149,19 @@ export const extractTypeDeclaration = (
   if (!content || !targetName) return null;
 
   if (isPython) {
+    const escapedPyName = escapeRegExp(targetName);
+    const classHeaderRegex = new RegExp(`^class\\s+${escapedPyName}\\b`);
     const lines = content.split("\n");
     let startIndex = -1;
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
       if (
-        new RegExp(`^class\\s+${targetName}\\b`).test(line) ||
+        classHeaderRegex.test(line) ||
         (line.startsWith("@dataclass") &&
           i + 1 < lines.length &&
-          new RegExp(`^class\\s+${targetName}\\b`).test(lines[i + 1]))
+          classHeaderRegex.test(lines[i + 1]))
       ) {
-        startIndex = line.startsWith("@dataclass") ? i : i;
+        startIndex = i;
         break;
       }
     }
@@ -1116,8 +1169,13 @@ export const extractTypeDeclaration = (
 
     const resultLines: string[] = [];
     resultLines.push(lines[startIndex]);
+    const startedAtDecorator = lines[startIndex].startsWith("@dataclass");
     for (let i = startIndex + 1; i < lines.length; i++) {
       const line = lines[i];
+      if (i === startIndex + 1 && startedAtDecorator && classHeaderRegex.test(line)) {
+        resultLines.push(line);
+        continue;
+      }
       if (/^(?:class|def|@dataclass|[A-Z0-9_]+\s*=\s*Endpoint)\b/.test(line)) {
         break;
       }
@@ -1227,10 +1285,11 @@ export const ReadGeneratedType = async (options: {
       throw new UnknownApiError(apiName || "(not specified)", availableApis);
     }
 
+    const safeApiName = validateApiName(apiName);
     const apiFolder = path.resolve(
       process.cwd(),
       config?.folder ?? "",
-      apiName,
+      safeApiName,
     );
     const candidateFiles: string[] = [];
 
@@ -1252,19 +1311,35 @@ export const ReadGeneratedType = async (options: {
     // 2. Recursively collect all candidate type files under the API folder if available
     try {
       if (fs.existsSync(apiFolder) || candidateFiles.length === 0) {
-        const collectCandidateFiles = (dir: string): string[] => {
+        const SKIP_SCAN_DIRS = new Set(["node_modules", ".git", ".openapi-sync", "dist"]);
+        const MAX_SCAN_DEPTH = 10;
+        const collectCandidateFiles = (
+          dir: string,
+          depth = 0,
+          visitedDirs = new Set<string>(),
+        ): string[] => {
+          if (depth > MAX_SCAN_DEPTH) return [];
+          const resolvedDir = path.resolve(dir);
+          if (visitedDirs.has(resolvedDir)) return [];
+          visitedDirs.add(resolvedDir);
+
           const results: string[] = [];
           const entries: any[] = fs.readdirSync(dir, { withFileTypes: true });
           for (const entry of entries) {
             const entryName: string =
               typeof entry === "string" ? entry : entry?.name || "";
+            if (!entryName) continue;
+            if (typeof entry?.isSymbolicLink === "function" && entry.isSymbolicLink()) {
+              continue;
+            }
             const fullPath = path.join(dir, entryName);
             const isDir =
               typeof entry?.isDirectory === "function"
                 ? entry.isDirectory()
                 : false;
             if (isDir) {
-              results.push(...collectCandidateFiles(fullPath));
+              if (SKIP_SCAN_DIRS.has(entryName)) continue;
+              results.push(...collectCandidateFiles(fullPath, depth + 1, visitedDirs));
             } else if (entryName.endsWith(".ts") || entryName.endsWith(".py")) {
               results.push(fullPath);
             }
@@ -1404,6 +1479,9 @@ export {
   recordClientFiles,
   getStaleClientPaths,
   cleanPurgedClientPaths,
+  getAllowedPurgeBaseDirs,
+  isPathSafeForPurge,
+  isDirSafeToRemoveEmpty,
 } from "./Openapi-sync/manifest";
 
 export { resolveClientConfigForApi } from "./Openapi-sync/client-generation";

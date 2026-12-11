@@ -3,7 +3,7 @@ import fs from "fs";
 import axios from "axios";
 import SwaggerParser from "@apidevtools/swagger-parser";
 import { IApiSource, IConfig, ISpecAuth, ValidationResult } from "../types";
-import { isJson, yamlStringToJson } from "../helpers";
+import { isJson, isPlainObject, redactUrl, yamlStringToJson } from "../helpers";
 import { buildAuthConfig, extractApiUrl, extractApiAuth } from "./spec-auth";
 import { SpecFetchError, stripErrorRecovery } from "../errors";
 import {
@@ -65,6 +65,7 @@ const validateSpec = async (
 }> => {
   let specData: any;
   const apiUrl = extractApiUrl(apiSource);
+  const safeApiUrl = redactUrl(apiUrl);
   let spec: any;
 
   if (options?.useSnapshot) {
@@ -75,7 +76,7 @@ const validateSpec = async (
         endpointCount: 0,
         error: err?.message || String(err),
         code: err?.code,
-        url: apiUrl,
+        url: safeApiUrl,
         recovery: err?.recovery,
       };
     }
@@ -87,7 +88,12 @@ const validateSpec = async (
 
       if (isUrl) {
         const authConfig = buildAuthConfig(specAuth);
-        const response = await axios.get(apiUrl, { timeout: 15000, ...authConfig });
+        const response = await axios.get(apiUrl, {
+          timeout: 15000,
+          maxContentLength: 50 * 1024 * 1024,
+          maxBodyLength: 50 * 1024 * 1024,
+          ...authConfig,
+        });
         specData = response.data;
       } else {
         const filePath = path.isAbsolute(apiUrl)
@@ -106,7 +112,7 @@ const validateSpec = async (
           error: `Could not fetch/read spec: ${msg}`,
           code: fetchErr.code,
           status: fetchErr.status,
-          url: apiUrl,
+          url: safeApiUrl,
           recovery: fetchErr.recovery,
         };
       }
@@ -115,7 +121,14 @@ const validateSpec = async (
 
     try {
       const source = isJson(specData) ? specData : yamlStringToJson(specData);
-      spec = await SwaggerParser.parse(source);
+      if (!isPlainObject(source)) {
+        const hint =
+          typeof specData === "string" && /^\s*<(?:!doctype|html)/i.test(specData)
+            ? "Received HTML instead of a valid JSON/YAML OpenAPI specification."
+            : "Spec content did not parse into a valid JSON or YAML OpenAPI object.";
+        return { endpointCount: 0, error: `Could not parse spec: ${hint}` };
+      }
+      spec = await SwaggerParser.parse(source as any);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       return { endpointCount: 0, error: `Could not parse spec: ${msg}` };
@@ -162,7 +175,7 @@ const validateSpec = async (
       endpointCount,
       error: errorWithDiff,
       code: err?.code || "SPEC_PIN_MISMATCH",
-      url: apiUrl,
+      url: safeApiUrl,
       ...(err?.recovery && { recovery: err.recovery }),
       specVersion: err?.actualVersion,
       sha256: err?.actualSha256,
@@ -177,7 +190,7 @@ const validateSpec = async (
         endpointCount,
         error: `No baseline snapshot found for "${apiName}" to check breaking changes.`,
         code: "SPEC_LOCK_MISSING",
-        url: apiUrl,
+        url: safeApiUrl,
         recovery:
           "Run `npx openapi-sync` locally to record .openapi-sync/snapshots/, then commit it.",
         specVersion: verification.specVersion,
@@ -191,7 +204,7 @@ const validateSpec = async (
         endpointCount,
         error: `Detected ${breakingChanges} breaking contract change(s) for "${apiName}": ${breakingSummary}`,
         code: "BREAKING_SPEC_CHANGE",
-        url: apiUrl,
+        url: safeApiUrl,
         recovery:
           "Run `npx openapi-sync diff` to review all breaking changes before updating the client.",
         specVersion: verification.specVersion,
@@ -286,7 +299,7 @@ export const validateConfig = async (options?: {
     apiNames.map(async (apiName) => {
       let apiSource = mergeApiSourceAuth(config.api[apiName], options?.auth);
       const apiUrl = extractApiUrl(apiSource);
-      log.log(`  🔎 ${apiName}: ${apiUrl}`);
+      log.log(`  🔎 ${apiName}: ${redactUrl(apiUrl)}`);
 
       const specResult = await validateSpec(apiSource, apiName, {
         frozen: options?.frozen,

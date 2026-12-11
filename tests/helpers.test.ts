@@ -1,3 +1,4 @@
+import path from "path";
 import {
   isJson,
   isYamlString,
@@ -7,6 +8,17 @@ import {
   JSONStringify,
   renderTypeRefMD,
   escapeJsDoc,
+  serializeJsString,
+  serializeJsLiteral,
+  escapeJsTemplateLiteral,
+  escapeSingleQuotedJsString,
+  serializePythonString,
+  escapePythonDocstring,
+  isValidJsIdentifier,
+  sanitizeTsIdentifier,
+  validateFolderSegment,
+  validateCustomFolderPath,
+  assertPathWithinBase,
   getNestedValue,
 } from "../helpers";
 
@@ -217,6 +229,17 @@ describe("Helper Functions", () => {
       expect(result).toContain("boolean: true");
       expect(result).toContain("null: null");
     });
+
+    it("should escape quotes, backslashes, and newlines in array strings and non-identifier keys", () => {
+      const obj = {
+        "bad-key\"; evil()": "ok",
+        tags: ['a"; evil(); "', "line1\nline2\\end"],
+      };
+      const result = JSONStringify(obj);
+      expect(result).toContain('"bad-key\\"; evil()": ok');
+      expect(result).toContain('"a\\"; evil(); \\""');
+      expect(result).toContain('"line1\\nline2\\\\end"');
+    });
   });
 
   describe("renderTypeRefMD", () => {
@@ -283,6 +306,72 @@ describe("Helper Functions", () => {
       expect(escapeJsDoc("Normal summary /* open only")).toBe(
         "Normal summary /* open only"
       );
+    });
+  });
+
+  describe("security escaping and path validation helpers", () => {
+    it("serializeJsString and serializeJsLiteral escape quotes and line separators", () => {
+      expect(serializeJsString('a"\n\\`\u2028\u2029')).toBe(
+        '"a\\"\\n\\\\`\\u2028\\u2029"'
+      );
+      expect(serializeJsLiteral({ a: "x\u2028" })).toBe('{"a":"x\\u2028"}');
+      expect(serializeJsLiteral(undefined)).toBeUndefined();
+    });
+
+    it("escapeJsTemplateLiteral and escapeSingleQuotedJsString escape special sequences", () => {
+      expect(escapeJsTemplateLiteral('a`b${c}\\d\r\n\u2028\u2029')).toBe(
+        "a\\`b\\${c}\\\\d\\r\\n\\u2028\\u2029"
+      );
+      expect(escapeSingleQuotedJsString("a'b\\c\r\n\u2028\u2029")).toBe(
+        "a\\'b\\\\c\\r\\n\\u2028\\u2029"
+      );
+    });
+
+    it("serializePythonString and escapePythonDocstring escape Python literals safely", () => {
+      expect(serializePythonString('hi "world"\n\\end\x00')).toBe(
+        '"hi \\"world\\"\\n\\\\end\\x00"'
+      );
+      expect(escapePythonDocstring('doc """ break \\ tail"')).toBe(
+        'doc \\"\\"\\" break \\\\ tail\\"'
+      );
+      expect(escapePythonDocstring('endsWithTriple"""')).toBe(
+        'endsWithTriple\\"\\"\\"'
+      );
+    });
+
+    it("isValidJsIdentifier and sanitizeTsIdentifier produce safe TypeScript identifiers", () => {
+      expect(isValidJsIdentifier("_valid$1")).toBe(true);
+      expect(isValidJsIdentifier("1bad")).toBe(false);
+      expect(isValidJsIdentifier("bad-name")).toBe(false);
+
+      expect(sanitizeTsIdentifier("_keepLeading_")).toBe("_keepLeading_");
+      expect(sanitizeTsIdentifier("123start", "fallback")).toBe("_123start");
+      expect(sanitizeTsIdentifier("x; evil()", "endpoint")).toBe("x_evil");
+      expect(sanitizeTsIdentifier("return", "endpoint")).toBe("return_");
+      expect(sanitizeTsIdentifier("class", "folder", { allowReserved: true })).toBe("class");
+      expect(sanitizeTsIdentifier("!!!", "fallback")).toBe("fallback");
+    });
+
+    it("validateFolderSegment, validateCustomFolderPath, and assertPathWithinBase block traversal", () => {
+      expect(validateFolderSegment("Pet Store")).toBe("pet-store");
+      expect(() => validateFolderSegment("../../evil")).toThrow();
+      expect(() => validateFolderSegment("a/b")).toThrow();
+      expect(() => validateFolderSegment("a\\b")).toThrow();
+      expect(() => validateFolderSegment("..")).toThrow();
+      expect(() => validateFolderSegment("C:evil")).toThrow();
+
+      expect(validateCustomFolderPath("v1/pets")).toBe("v1/pets");
+      expect(() => validateCustomFolderPath("/abs/path")).toThrow();
+      expect(() => validateCustomFolderPath("../escape")).toThrow();
+      expect(() => validateCustomFolderPath("a/../b")).toThrow();
+      expect(() => validateCustomFolderPath("a\\b")).toThrow();
+
+      const base = path.resolve("/tmp/out/petstore");
+      expect(assertPathWithinBase(base, path.join(base, "pets", "endpoints.ts"))).toBe(
+        path.resolve(base, "pets", "endpoints.ts")
+      );
+      expect(() => assertPathWithinBase(base, base)).toThrow();
+      expect(() => assertPathWithinBase(base, path.resolve(base, "../outside"))).toThrow();
     });
   });
 
