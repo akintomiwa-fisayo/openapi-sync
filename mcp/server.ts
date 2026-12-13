@@ -83,6 +83,7 @@ import {
   resolveClientConfigForApi,
   buildConfigFromCli,
   serializeConfigToFile,
+  validateApiName,
 } from "../index.js";
 import { nonInteractiveInit } from "../Openapi-sync/interactive-init.js";
 import path from "path";
@@ -95,7 +96,7 @@ import fs from "fs";
 const log = (...args: any[]) => process.stderr.write(args.join(" ") + "\n");
 
 // ─────────────────────────────────────────────────────────────────────────────
-let packageVersion = "6.6.3";
+let packageVersion = "6.6.4";
 try {
   const candidates: string[] = [];
   if (process.argv && process.argv[1]) {
@@ -454,11 +455,7 @@ server.tool(
             skipPresetExpansion: true,
           });
           if (configToPreserve) {
-            const format =
-              params.configFormat ||
-              (fs.existsSync(path.join(process.cwd(), "tsconfig.json"))
-                ? "typescript"
-                : "typescript");
+            const format = params.configFormat || "typescript";
             const preserved = serializeConfigToFile(
               configToPreserve,
               format,
@@ -902,6 +899,14 @@ server.tool(
   {
     apiName: z
       .string()
+      .refine((v) => {
+        try {
+          validateApiName(v);
+          return true;
+        } catch {
+          return false;
+        }
+      }, "API name must not contain path separators or '..'")
       .describe(
         "A short identifier for this API used as a folder name and config key " +
           "(e.g. 'petstore', 'my-api'). Letters, numbers, hyphens and underscores only.",

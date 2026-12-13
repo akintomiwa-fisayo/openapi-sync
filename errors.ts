@@ -13,6 +13,8 @@
  * @public
  */
 
+import { redactUrl } from "./helpers";
+
 /**
  * Base class for all openapi-sync errors.
  *
@@ -128,6 +130,7 @@ export class SpecFetchError extends OpenApiSyncError {
   readonly recovery?: string;
 
   constructor(url: string, cause: unknown, statusCode?: number, recovery?: string) {
+    const safeUrl = redactUrl(url);
     const causeMsg = cause instanceof Error ? cause.message : String(cause);
     const resolvedStatus =
       statusCode ??
@@ -142,12 +145,12 @@ export class SpecFetchError extends OpenApiSyncError {
     }
 
     super(
-      `Failed to fetch OpenAPI spec from "${url}": ${causeMsg}` +
+      `Failed to fetch OpenAPI spec from "${safeUrl}": ${causeMsg}` +
         (resolvedStatus ? ` (HTTP ${resolvedStatus})` : "") +
         (defaultRecovery ? `\nRecovery: ${defaultRecovery}` : "")
     );
     this.name = "SpecFetchError";
-    this.url = url;
+    this.url = safeUrl;
     this.statusCode = resolvedStatus;
     this.status = resolvedStatus;
     this.recovery = defaultRecovery;

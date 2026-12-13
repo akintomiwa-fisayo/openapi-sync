@@ -81,6 +81,21 @@ function jsonErrorExit(code, message, extra = {}) {
 }
 
 /**
+ * Handle unexpected async errors in CLI command handlers consistently.
+ */
+function handleCliError(argv, err, fallbackCode = "CLI_ERROR") {
+  const code = err?.code || fallbackCode;
+  const message = err instanceof Error ? err.message : String(err);
+  if (argv?.json) {
+    return jsonErrorExit(code, message, {
+      ...(err?.recovery ? { recovery: err.recovery } : {}),
+    });
+  }
+  console.error(`❌ ${message}`);
+  process.exit(1);
+}
+
+/**
  * Safely load openapi.sync configuration without writing files.
  */
 function getLoadedConfig(argv) {
@@ -666,23 +681,27 @@ const cli = yargs(hideBin(process.argv))
         });
     },
     async (argv) => {
-      const silent = argv.silent || argv.json;
-      const cliAuth = OpenApisync.extractCliAuthFromArgv(argv);
+      try {
+        const silent = argv.silent || argv.json;
+        const cliAuth = OpenApisync.extractCliAuthFromArgv(argv);
 
-      const result = await OpenApisync.ValidateConfig({
-        silent,
-        auth: cliAuth,
-        cliArgs: argv,
-        frozen: argv.frozen,
-        useSnapshot: argv["use-snapshot"],
-        failOnBreaking: argv["fail-on-breaking"],
-      });
+        const result = await OpenApisync.ValidateConfig({
+          silent,
+          auth: cliAuth,
+          cliArgs: argv,
+          frozen: argv.frozen,
+          useSnapshot: argv["use-snapshot"],
+          failOnBreaking: argv["fail-on-breaking"],
+        });
 
-      if (argv.json) {
-        return jsonExit(result, result.valid ? 0 : 1);
+        if (argv.json) {
+          return jsonExit(result, result.valid ? 0 : 1);
+        }
+
+        process.exit(result.valid ? 0 : 1);
+      } catch (err) {
+        return handleCliError(argv, err, "VALIDATE_FAILED");
       }
-
-      process.exit(result.valid ? 0 : 1);
     }
   )
 
@@ -711,24 +730,28 @@ const cli = yargs(hideBin(process.argv))
         .example("$0 diff --from ./old.json --to ./new.json --fail-on-breaking", "Diff two explicit specs");
     },
     async (argv) => {
-      const silent = argv.silent || argv.json;
-      const cliAuth = OpenApisync.extractCliAuthFromArgv(argv);
-      const result = await OpenApisync.DiffSpecs({
-        apiName: resolveApiName(argv),
-        from: argv.from,
-        to: argv.to,
-        failOnBreaking: Boolean(argv["fail-on-breaking"]),
-        silent,
-        auth: cliAuth,
-        cliArgs: argv,
-      });
+      try {
+        const silent = argv.silent || argv.json;
+        const cliAuth = OpenApisync.extractCliAuthFromArgv(argv);
+        const result = await OpenApisync.DiffSpecs({
+          apiName: resolveApiName(argv),
+          from: argv.from,
+          to: argv.to,
+          failOnBreaking: Boolean(argv["fail-on-breaking"]),
+          silent,
+          auth: cliAuth,
+          cliArgs: argv,
+        });
 
-      if (argv.json) {
-        return jsonExit(result, exitCodeFromResult(result));
-      }
+        if (argv.json) {
+          return jsonExit(result, exitCodeFromResult(result));
+        }
 
-      if (!result.success) {
-        process.exit(1);
+        if (!result.success) {
+          process.exit(1);
+        }
+      } catch (err) {
+        return handleCliError(argv, err, "DIFF_FAILED");
       }
     }
   )
@@ -768,36 +791,40 @@ const cli = yargs(hideBin(process.argv))
         );
     },
     async (argv) => {
-      const silent = argv.silent || argv.json;
-      const tags = argv.tags
-        ? argv.tags.split(",").map((t) => t.trim())
-        : undefined;
-      const cliAuth = OpenApisync.extractCliAuthFromArgv(argv);
+      try {
+        const silent = argv.silent || argv.json;
+        const tags = argv.tags
+          ? argv.tags.split(",").map((t) => t.trim())
+          : undefined;
+        const cliAuth = OpenApisync.extractCliAuthFromArgv(argv);
 
-      const result = await OpenApisync.ListEndpoints({
-        apiName: resolveApiName(argv),
-        tags,
-        limit: argv.limit,
-        offset: argv.offset,
-        pathContains: argv["path-contains"],
-        useCache: argv["use-cache"],
-        silent,
-        auth: cliAuth,
-        cliArgs: argv,
-      });
+        const result = await OpenApisync.ListEndpoints({
+          apiName: resolveApiName(argv),
+          tags,
+          limit: argv.limit,
+          offset: argv.offset,
+          pathContains: argv["path-contains"],
+          useCache: argv["use-cache"],
+          silent,
+          auth: cliAuth,
+          cliArgs: argv,
+        });
 
-      if (argv.json) {
-        return jsonExit(result, 0);
-      }
-
-      // Human-readable output
-      for (const [api, endpoints] of Object.entries(result)) {
-        console.log(`\n📋 ${api} (${endpoints.length} endpoints)`);
-        for (const ep of endpoints) {
-          const tags = ep.tags?.length ? `  [${ep.tags.join(", ")}]` : "";
-          console.log(`  ${ep.method.padEnd(7)} ${ep.path}${tags}`);
-          if (ep.summary) console.log(`           ${ep.summary}`);
+        if (argv.json) {
+          return jsonExit(result, 0);
         }
+
+        // Human-readable output
+        for (const [api, endpoints] of Object.entries(result)) {
+          console.log(`\n📋 ${api} (${endpoints.length} endpoints)`);
+          for (const ep of endpoints) {
+            const tags = ep.tags?.length ? `  [${ep.tags.join(", ")}]` : "";
+            console.log(`  ${ep.method.padEnd(7)} ${ep.path}${tags}`);
+            if (ep.summary) console.log(`           ${ep.summary}`);
+          }
+        }
+      } catch (err) {
+        return handleCliError(argv, err, "LIST_ENDPOINTS_FAILED");
       }
     }
   )
@@ -957,116 +984,120 @@ const cli = yargs(hideBin(process.argv))
         .example("$0 --dry-run --json", "Preview what would be written");
     },
     async (argv) => {
-      const cliAuth = OpenApisync.extractCliAuthFromArgv(argv);
-      if (argv["dry-run"]) {
-        // Dry-run: validate + estimate planned files based on actual config
+      try {
+        const cliAuth = OpenApisync.extractCliAuthFromArgv(argv);
+        if (argv["dry-run"]) {
+          // Dry-run: validate + estimate planned files based on actual config
+          const silent = argv.silent || argv.json;
+          const validation = await OpenApisync.ValidateConfig({
+            silent,
+            auth: cliAuth,
+            cliArgs: argv,
+            frozen: argv.frozen,
+            useSnapshot: argv["use-snapshot"],
+          });
+          const config = getLoadedConfig(argv);
+          const configuredFolder = config?.folder ?? "";
+          const path = require("path");
+          const plannedFilesByApi = {};
+
+          const isPython = Boolean(config?.python || config?.language === "python");
+          const ext = isPython ? "py" : "ts";
+          const isFolderSplit = Boolean(config?.folderSplit?.byTags);
+
+          const targetApi = resolveApiName(argv);
+          for (const [apiName, apiResult] of Object.entries(validation.apis)) {
+            if (targetApi && apiName !== targetApi) continue;
+            const apiFolderPath = path.join(process.cwd(), configuredFolder, apiName);
+            const planned = [];
+
+            if (isFolderSplit) {
+              planned.push(path.join(apiFolderPath, `shared.${ext}`));
+              planned.push(path.join(apiFolderPath, `endpoints.${ext}`));
+            } else {
+              planned.push(path.join(apiFolderPath, "types", `shared.${ext}`));
+              planned.push(path.join(apiFolderPath, "types", `index.${ext}`));
+              planned.push(path.join(apiFolderPath, `endpoints.${ext}`));
+            }
+
+            if (config?.validations && config.validations.disable !== true && !isPython) {
+              planned.push(path.join(apiFolderPath, "validations.ts"));
+            }
+            plannedFilesByApi[apiName] = planned;
+          }
+
+          const allPlannedFiles = Object.values(plannedFilesByApi).flat();
+
+          const dryRunResult = {
+            dryRun: true,
+            valid: validation.valid,
+            plannedFiles: allPlannedFiles,
+            fileCount: allPlannedFiles.length,
+            apis: validation.apis,
+            message: validation.valid
+              ? "Dry run complete. Run without --dry-run to write files."
+              : "Validation failed. Fix errors before syncing.",
+          };
+
+          if (argv.json) {
+            return jsonExit(dryRunResult, validation.valid ? 0 : 1);
+          }
+
+          if (validation.valid) {
+            console.log("\n✅ Dry run: config and specs are valid.");
+            console.log(`   Planned files (~${allPlannedFiles.length} spec files, excludes tag-split sub-files):`);
+            allPlannedFiles.forEach((f) => console.log(`     ${f}`));
+            console.log("   Run without --dry-run to write files.\n");
+          } else {
+            console.error("\n❌ Dry run: validation failed — see errors above.\n");
+            process.exit(1);
+          }
+          return;
+        }
+
         const silent = argv.silent || argv.json;
-        const validation = await OpenApisync.ValidateConfig({
-          silent,
+        const apiName = resolveApiName(argv);
+        const result = await OpenApisync.Init({
+          refetchInterval: argv["refetch-interval"] !== undefined ? argv["refetch-interval"] : (argv.refreshinterval !== undefined ? argv.refreshinterval : argv.ri),
+          promptAuth: argv["prompt-auth"],
+          apiName,
           auth: cliAuth,
           cliArgs: argv,
+          silent,
           frozen: argv.frozen,
           useSnapshot: argv["use-snapshot"],
         });
-        const config = getLoadedConfig(argv);
-        const configuredFolder = config?.folder ?? "";
-        const path = require("path");
-        const plannedFilesByApi = {};
 
-        const isPython = Boolean(config?.python || config?.language === "python");
-        const ext = isPython ? "py" : "ts";
-        const isFolderSplit = Boolean(config?.folderSplit?.byTags);
-
-        const targetApi = resolveApiName(argv);
-        for (const [apiName, apiResult] of Object.entries(validation.apis)) {
-          if (targetApi && apiName !== targetApi) continue;
-          const apiFolderPath = path.join(process.cwd(), configuredFolder, apiName);
-          const planned = [];
-
-          if (isFolderSplit) {
-            planned.push(path.join(apiFolderPath, `shared.${ext}`));
-            planned.push(path.join(apiFolderPath, `endpoints.${ext}`));
-          } else {
-            planned.push(path.join(apiFolderPath, "types", `shared.${ext}`));
-            planned.push(path.join(apiFolderPath, "types", `index.${ext}`));
-            planned.push(path.join(apiFolderPath, `endpoints.${ext}`));
+        if (argv.preserve && result && result.success !== false) {
+          const loaded = OpenApisync.tryLoadConfig ? OpenApisync.tryLoadConfig(process.cwd()) : null;
+          const hasExistingDiskConfig = Boolean(loaded?.foundPath && loaded.foundPath !== "[CLI Arguments]");
+          if (!hasExistingDiskConfig) {
+            const configToPreserve = OpenApisync.buildConfigFromCli(argv, null, { skipPresetExpansion: true });
+            if (configToPreserve) {
+              const fs = require("fs");
+              const path = require("path");
+              const format = argv["config-format"] || argv.configFormat || "typescript";
+              const preserved = OpenApisync.serializeConfigToFile(configToPreserve, format, process.cwd());
+              if (!silent) {
+                console.log(`\n💾 Preserved configuration to ${preserved.fileName}`);
+              }
+              if (argv.json) {
+                result.preservedConfig = { file: preserved.fileName, path: preserved.filePath };
+              }
+            }
+          } else if (!silent) {
+            console.log(`\n⚠️  Config file already exists (${loaded.foundPath}), skipping --preserve.`);
           }
-
-          if (config?.validations && config.validations.disable !== true && !isPython) {
-            planned.push(path.join(apiFolderPath, "validations.ts"));
-          }
-          plannedFilesByApi[apiName] = planned;
         }
-
-        const allPlannedFiles = Object.values(plannedFilesByApi).flat();
-
-        const dryRunResult = {
-          dryRun: true,
-          valid: validation.valid,
-          plannedFiles: allPlannedFiles,
-          fileCount: allPlannedFiles.length,
-          apis: validation.apis,
-          message: validation.valid
-            ? "Dry run complete. Run without --dry-run to write files."
-            : "Validation failed. Fix errors before syncing.",
-        };
 
         if (argv.json) {
-          return jsonExit(dryRunResult, validation.valid ? 0 : 1);
+          return jsonExit(result, exitCodeFromResult(result));
         }
 
-        if (validation.valid) {
-          console.log("\n✅ Dry run: config and specs are valid.");
-          console.log(`   Planned files (~${allPlannedFiles.length} spec files, excludes tag-split sub-files):`);
-          allPlannedFiles.forEach((f) => console.log(`     ${f}`));
-          console.log("   Run without --dry-run to write files.\n");
-        } else {
-          console.error("\n❌ Dry run: validation failed — see errors above.\n");
-          process.exit(1);
-        }
-        return;
+        if (!result.success) process.exit(1);
+      } catch (err) {
+        return handleCliError(argv, err, "SYNC_FAILED");
       }
-
-      const silent = argv.silent || argv.json;
-      const apiName = resolveApiName(argv);
-      const result = await OpenApisync.Init({
-        refetchInterval: argv["refetch-interval"] !== undefined ? argv["refetch-interval"] : (argv.refreshinterval !== undefined ? argv.refreshinterval : argv.ri),
-        promptAuth: argv["prompt-auth"],
-        apiName,
-        auth: cliAuth,
-        cliArgs: argv,
-        silent,
-        frozen: argv.frozen,
-        useSnapshot: argv["use-snapshot"],
-      });
-
-      if (argv.preserve && result && result.success !== false) {
-        const loaded = OpenApisync.tryLoadConfig ? OpenApisync.tryLoadConfig(process.cwd()) : null;
-        const hasExistingDiskConfig = Boolean(loaded?.foundPath && loaded.foundPath !== "[CLI Arguments]");
-        if (!hasExistingDiskConfig) {
-          const configToPreserve = OpenApisync.buildConfigFromCli(argv, null, { skipPresetExpansion: true });
-          if (configToPreserve) {
-            const fs = require("fs");
-            const path = require("path");
-            const format = argv["config-format"] || argv.configFormat || (fs.existsSync(path.join(process.cwd(), "tsconfig.json")) ? "typescript" : "typescript");
-            const preserved = OpenApisync.serializeConfigToFile(configToPreserve, format, process.cwd());
-            if (!silent) {
-              console.log(`\n💾 Preserved configuration to ${preserved.fileName}`);
-            }
-            if (argv.json) {
-              result.preservedConfig = { file: preserved.fileName, path: preserved.filePath };
-            }
-          }
-        } else if (!silent) {
-          console.log(`\n⚠️  Config file already exists (${loaded.foundPath}), skipping --preserve.`);
-        }
-      }
-
-      if (argv.json) {
-        return jsonExit(result, exitCodeFromResult(result));
-      }
-
-      if (!result.success) process.exit(1);
     }
   )
 
@@ -1149,152 +1180,167 @@ const cli = yargs(hideBin(process.argv))
         );
     },
     async (argv) => {
-      const tags = normalizeArrayArg(argv.tags);
-      const endpoints = normalizeArrayArg(argv.endpoints);
+      try {
+        const tags = normalizeArrayArg(argv.tags);
+        const endpoints = normalizeArrayArg(argv.endpoints);
 
-      if (argv["dry-run"]) {
-        // —— Compact dry-run: show planned file paths without writing ——
+        if (argv["dry-run"]) {
+          // —— Compact dry-run: show planned file paths without writing ——
+          const silent = argv.silent || argv.json;
+          const path = require("path");
+          const cliAuth = OpenApisync.extractCliAuthFromArgv(argv);
+
+          const validation = await OpenApisync.ValidateConfig({
+            silent,
+            auth: cliAuth,
+            cliArgs: argv,
+            frozen: argv.frozen,
+            useSnapshot: argv["use-snapshot"],
+          });
+          const config = getLoadedConfig(argv);
+          const configuredFolder = config?.folder ?? "";
+          const targetApi = resolveApiName(argv);
+
+          // Build the planned file list per API
+          const perApi = {};
+          let totalFileCount = 0;
+          let totalEndpointCount = 0;
+
+          for (const [apiName, apiResult] of Object.entries(validation.apis)) {
+            if (targetApi && apiName !== targetApi) continue;
+            const endpointCount = apiResult.endpointCount || apiResult.operationCount || 0;
+            totalEndpointCount += endpointCount;
+
+            const basePath = path.join(process.cwd(), configuredFolder);
+            const resolvedClientCfg =
+              config?.clientGeneration && OpenApisync.resolveClientConfigForApi
+                ? OpenApisync.resolveClientConfigForApi(config.clientGeneration, apiName)
+                : config?.clientGeneration;
+            const cfgOutDir =
+              typeof resolvedClientCfg?.outputDir === "string"
+                ? resolvedClientCfg.outputDir
+                : undefined;
+
+            const apiFolderPath = argv.output
+              ? (path.isAbsolute(argv.output) ? argv.output : path.join(process.cwd(), argv.output))
+              : (cfgOutDir
+                ? (path.isAbsolute(cfgOutDir)
+                    ? cfgOutDir
+                    : path.join(process.cwd(), cfgOutDir))
+                : path.join(basePath, apiName));
+
+            const plannedFiles = computePlannedFiles(argv.type, apiFolderPath);
+
+            perApi[apiName] = { endpointCount, plannedFiles };
+            totalFileCount += plannedFiles.length;
+          }
+
+          let endpointsByApi = undefined;
+          if (argv.verbose) {
+            endpointsByApi = await OpenApisync.ListEndpoints({
+              apiName: targetApi,
+              tags,
+              silent,
+              auth: cliAuth,
+              cliArgs: argv,
+            });
+          }
+
+          let filteredEndpointCount = totalEndpointCount;
+          if (tags?.length || endpoints?.length) {
+            try {
+              const allEndpointsMap = await OpenApisync.ListEndpoints({
+                apiName: targetApi,
+                tags,
+                silent: true,
+                auth: cliAuth,
+                cliArgs: argv,
+              });
+              let matched = 0;
+              for (const epList of Object.values(allEndpointsMap)) {
+                if (endpoints && endpoints.length > 0) {
+                  const norm = (s) => (s || "").toLowerCase().replace(/[-_/\s]/g, "");
+                  const targetNorms = endpoints.map(norm);
+                  const targetLowers = endpoints.map((e) => e.toLowerCase());
+                  const matchingEps = epList.filter((e) => {
+                    return (
+                      endpoints.includes(e.name) ||
+                      endpoints.includes(e.operationId) ||
+                      endpoints.includes(e.path) ||
+                      targetLowers.includes(e.name.toLowerCase()) ||
+                      targetLowers.includes((e.operationId || "").toLowerCase()) ||
+                      targetLowers.includes(e.path.toLowerCase()) ||
+                      targetNorms.includes(norm(e.name)) ||
+                      targetNorms.includes(norm(e.operationId)) ||
+                      targetNorms.includes(norm(e.path))
+                    );
+                  });
+                  matched += matchingEps.length;
+                } else {
+                  matched += epList.length;
+                }
+              }
+              filteredEndpointCount = matched;
+            } catch (_) {}
+          }
+
+          const dryRunResult = {
+            dryRun: true,
+            type: argv.type,
+            plannedFiles: Object.values(perApi).flatMap((a) => a.plannedFiles),
+            fileCount: totalFileCount,
+            endpointCount: (tags?.length || endpoints?.length) ? filteredEndpointCount : totalEndpointCount,
+            totalEndpointCount,
+            filteredEndpointCount,
+            warnings: [],
+            message: validation.valid
+              ? `Would generate a ${argv.type} client. Run without --dry-run to write files.`
+              : "Validation failed. Fix errors before generating client.",
+            ...(argv.verbose ? { endpoints: endpointsByApi } : {}),
+          };
+
+          if (!validation.valid) {
+            if (argv.json) return jsonExit({ ...dryRunResult, success: false, errors: validation.configErrors }, 1);
+            console.error(`\n❌ Validation failed. Fix errors before generating client.\n`);
+            process.exit(1);
+          }
+
+          if (argv.json) return jsonExit(dryRunResult, 0);
+          console.log(`\n✅ Dry run: would generate ${argv.type} client.`);
+          console.log(`   Planned files (${totalFileCount}):`);
+          dryRunResult.plannedFiles.forEach((f) => console.log(`     ${f}`));
+          for (const [api, info] of Object.entries(perApi)) {
+            console.log(`   ${api}: ${info.endpointCount} endpoints`);
+          }
+          return;
+        }
+
+        // Sync + generate client
         const silent = argv.silent || argv.json;
-        const path = require("path");
         const cliAuth = OpenApisync.extractCliAuthFromArgv(argv);
-
-        const validation = await OpenApisync.ValidateConfig({
+        const result = await OpenApisync.GenerateClient({
+          type: argv.type,
+          apiName: resolveApiName(argv),
+          tags,
+          endpoints,
+          outputDir: argv.output,
+          baseURL: argv["base-url"],
+          useCache: argv["use-cache"],
           silent,
           auth: cliAuth,
           cliArgs: argv,
           frozen: argv.frozen,
           useSnapshot: argv["use-snapshot"],
         });
-        const config = getLoadedConfig(argv);
-        const configuredFolder = config?.folder ?? "";
 
-        // Build the planned file list per API
-        const perApi = {};
-        let totalFileCount = 0;
-        let totalEndpointCount = 0;
-
-        for (const [apiName, apiResult] of Object.entries(validation.apis)) {
-          const endpointCount = apiResult.endpointCount || apiResult.operationCount || 0;
-          totalEndpointCount += endpointCount;
-
-          const basePath = path.join(process.cwd(), configuredFolder);
-          const apiFolderPath = argv.output
-            ? (path.isAbsolute(argv.output) ? argv.output : path.join(process.cwd(), argv.output))
-            : (config?.clientGeneration?.outputDir
-              ? (path.isAbsolute(config.clientGeneration.outputDir)
-                  ? config.clientGeneration.outputDir
-                  : path.join(process.cwd(), config.clientGeneration.outputDir))
-              : path.join(basePath, apiName));
-
-          const plannedFiles = computePlannedFiles(argv.type, apiFolderPath);
-
-          perApi[apiName] = { endpointCount, plannedFiles };
-          totalFileCount += plannedFiles.length;
+        if (argv.json) {
+          return jsonExit(result, exitCodeFromResult(result));
         }
 
-        let endpointsByApi = undefined;
-        if (argv.verbose) {
-          endpointsByApi = await OpenApisync.ListEndpoints({
-            apiName: resolveApiName(argv),
-            tags,
-            silent,
-            auth: cliAuth,
-            cliArgs: argv,
-          });
-        }
-
-        let filteredEndpointCount = totalEndpointCount;
-        if (tags?.length || endpoints?.length) {
-          try {
-            const allEndpointsMap = await OpenApisync.ListEndpoints({
-              apiName: resolveApiName(argv),
-              tags,
-              silent: true,
-              auth: cliAuth,
-              cliArgs: argv,
-            });
-            let matched = 0;
-            for (const epList of Object.values(allEndpointsMap)) {
-              if (endpoints && endpoints.length > 0) {
-                const norm = (s) => (s || "").toLowerCase().replace(/[-_/\s]/g, "");
-                const targetNorms = endpoints.map(norm);
-                const targetLowers = endpoints.map((e) => e.toLowerCase());
-                const matchingEps = epList.filter((e) => {
-                  return (
-                    endpoints.includes(e.name) ||
-                    endpoints.includes(e.operationId) ||
-                    endpoints.includes(e.path) ||
-                    targetLowers.includes(e.name.toLowerCase()) ||
-                    targetLowers.includes((e.operationId || "").toLowerCase()) ||
-                    targetLowers.includes(e.path.toLowerCase()) ||
-                    targetNorms.includes(norm(e.name)) ||
-                    targetNorms.includes(norm(e.operationId)) ||
-                    targetNorms.includes(norm(e.path))
-                  );
-                });
-                matched += matchingEps.length;
-              } else {
-                matched += epList.length;
-              }
-            }
-            filteredEndpointCount = matched;
-          } catch (_) {}
-        }
-
-        const dryRunResult = {
-          dryRun: true,
-          type: argv.type,
-          plannedFiles: Object.values(perApi).flatMap((a) => a.plannedFiles),
-          fileCount: totalFileCount,
-          endpointCount: (tags?.length || endpoints?.length) ? filteredEndpointCount : totalEndpointCount,
-          totalEndpointCount,
-          filteredEndpointCount,
-          warnings: [],
-          message: validation.valid
-            ? `Would generate a ${argv.type} client. Run without --dry-run to write files.`
-            : "Validation failed. Fix errors before generating client.",
-          ...(argv.verbose ? { endpoints: endpointsByApi } : {}),
-        };
-
-        if (!validation.valid) {
-          if (argv.json) return jsonExit({ ...dryRunResult, success: false, errors: validation.configErrors }, 1);
-          console.error(`\n❌ Validation failed. Fix errors before generating client.\n`);
-          process.exit(1);
-        }
-
-        if (argv.json) return jsonExit(dryRunResult, 0);
-        console.log(`\n✅ Dry run: would generate ${argv.type} client.`);
-        console.log(`   Planned files (${totalFileCount}):`);
-        dryRunResult.plannedFiles.forEach((f) => console.log(`     ${f}`));
-        for (const [api, info] of Object.entries(perApi)) {
-          console.log(`   ${api}: ${info.endpointCount} endpoints`);
-        }
-        return;
+        if (!result.success) process.exit(1);
+      } catch (err) {
+        return handleCliError(argv, err, "GENERATE_CLIENT_FAILED");
       }
-
-      // Sync + generate client
-      const silent = argv.silent || argv.json;
-      const cliAuth = OpenApisync.extractCliAuthFromArgv(argv);
-      const result = await OpenApisync.GenerateClient({
-        type: argv.type,
-        apiName: resolveApiName(argv),
-        tags,
-        endpoints,
-        outputDir: argv.output,
-        baseURL: argv["base-url"],
-        useCache: argv["use-cache"],
-        silent,
-        auth: cliAuth,
-        cliArgs: argv,
-        frozen: argv.frozen,
-        useSnapshot: argv["use-snapshot"],
-      });
-
-      if (argv.json) {
-        return jsonExit(result, exitCodeFromResult(result));
-      }
-
-      if (!result.success) process.exit(1);
     }
   )
 
@@ -1306,15 +1352,19 @@ const cli = yargs(hideBin(process.argv))
       addCliConfigOptions(yargs);
     },
     async (argv) => {
-      const silent = argv.silent || argv.json;
-      const cliAuth = OpenApisync.extractCliAuthFromArgv(argv);
-      const result = await OpenApisync.Doctor({ silent, auth: cliAuth, cliArgs: argv });
+      try {
+        const silent = argv.silent || argv.json;
+        const cliAuth = OpenApisync.extractCliAuthFromArgv(argv);
+        const result = await OpenApisync.Doctor({ silent, auth: cliAuth, cliArgs: argv });
 
-      if (argv.json) {
-        return jsonExit(result, result.healthy ? 0 : 1);
+        if (argv.json) {
+          return jsonExit(result, result.healthy ? 0 : 1);
+        }
+
+        process.exit(result.healthy ? 0 : 1);
+      } catch (err) {
+        return handleCliError(argv, err, "DOCTOR_FAILED");
       }
-
-      process.exit(result.healthy ? 0 : 1);
     }
   )
 
@@ -1340,98 +1390,146 @@ const cli = yargs(hideBin(process.argv))
         .example("$0 purge --yes", "Delete stale files without prompting");
     },
     async (argv) => {
-      const silent = argv.silent || argv.json;
+      try {
+        const silent = argv.silent || argv.json;
+        const cliAuth = OpenApisync.extractCliAuthFromArgv(argv);
 
-      // 1. Run a sync to get the current set of files (writing them)
-      //    so the manifest is up-to-date, and stalePaths is populated.
-      if (!silent) console.log("\n🔍 Syncing to detect stale files...\n");
-      const syncResult = await OpenApisync.Init({ silent: true, cliArgs: argv, skipClientGen: true });
-
-      // 2. Filter stalePaths by --api if provided
-      let stalePaths = syncResult.stalePaths || [];
-      const targetApi = resolveApiName(argv);
-      if (targetApi) {
-        stalePaths = stalePaths.filter(p => p.includes(`/${targetApi}/`));
-      }
-
-      if (stalePaths.length === 0) {
-        if (argv.json) return jsonExit({ purged: [], message: "No stale files found." }, 0);
-        console.log("\n✅ No stale files found. Your generated code is up to date.\n");
-        return;
-      }
-
-      // 3. Show what will be deleted
-      if (!argv.json && !silent) {
-        console.log(`\n🗑️  Found ${stalePaths.length} stale file(s):\n`);
-        stalePaths.forEach(p => console.log(`   ${p}`));
-        console.log("");
-      }
-
-      // 4. Dry run — stop here
-      if (argv["dry-run"]) {
-        if (argv.json) return jsonExit({ dryRun: true, stalePaths, count: stalePaths.length }, 0);
-        console.log("   (dry run — no files deleted)\n");
-        return;
-      }
-
-      // 5. Confirm unless --yes
-      if (!argv.yes && !argv.json && process.stdin.isTTY) {
-        const prompts = require("prompts");
-        const { confirmed } = await prompts({
-          type: "confirm",
-          name: "confirmed",
-          message: `Delete these ${stalePaths.length} file(s)?`,
-          initial: false,
+        // 1. Run a sync to get the current set of files (writing them)
+        //    so the manifest is up-to-date, and stalePaths is populated.
+        if (!silent) console.log("\n🔍 Syncing to detect stale files...\n");
+        const syncResult = await OpenApisync.Init({
+          silent: true,
+          cliArgs: argv,
+          auth: cliAuth,
+          skipClientGen: true,
         });
-        if (!confirmed) {
-          console.log("\n❌ Purge cancelled.\n");
+
+        // 2. Filter stalePaths by --api if provided
+        let stalePaths = syncResult.stalePaths || [];
+        const targetApi = resolveApiName(argv);
+        if (targetApi) {
+          const escapedTargetApi = OpenApisync.escapeRegExp(targetApi);
+          const apiSegRegex = new RegExp(`[\\\\/]${escapedTargetApi}[\\\\/]`);
+          stalePaths = stalePaths.filter((p) => apiSegRegex.test(p));
+        }
+
+        if (stalePaths.length === 0) {
+          if (argv.json) return jsonExit({ purged: [], message: "No stale files found." }, 0);
+          console.log("\n✅ No stale files found. Your generated code is up to date.\n");
           return;
         }
-      }
 
-      // 6. Delete stale files
-      const fs = require("fs");
-      const deleted = [];
-      const errors = [];
-
-      for (const filePath of stalePaths) {
-        try {
-          if (fs.existsSync(filePath)) {
-            fs.unlinkSync(filePath);
-            deleted.push(filePath);
-            if (!silent && !argv.json) console.log(`   🗑️  Deleted: ${filePath}`);
-          }
-        } catch (err) {
-          errors.push(`Failed to delete ${filePath}: ${err.message}`);
+        // 3. Show what will be deleted
+        if (!argv.json && !silent) {
+          console.log(`\n🗑️  Found ${stalePaths.length} stale file(s):\n`);
+          stalePaths.forEach(p => console.log(`   ${p}`));
+          console.log("");
         }
-      }
-      if (deleted.length > 0 && typeof OpenApisync.cleanPurgedClientPaths === "function") {
-        OpenApisync.cleanPurgedClientPaths(deleted);
-      }
 
-      // 7. Also remove now-empty directories
-      const path = require("path");
-      const dirsToCheck = [...new Set(deleted.map(f => path.dirname(f)))];
-      for (const dir of dirsToCheck) {
-        try {
-          const remaining = fs.readdirSync(dir);
-          if (remaining.length === 0) {
-            fs.rmdirSync(dir);
-            if (!silent && !argv.json) console.log(`   📁 Removed empty dir: ${dir}`);
+        // 4. Dry run — stop here
+        if (argv["dry-run"]) {
+          if (argv.json) return jsonExit({ dryRun: true, stalePaths, count: stalePaths.length }, 0);
+          console.log("   (dry run — no files deleted)\n");
+          return;
+        }
+
+        // 5. Confirm unless --yes (never delete silently in non-TTY / --json mode)
+        if (!argv.yes) {
+          if (argv.json || !process.stdin.isTTY) {
+            if (argv.json) {
+              return jsonExit(
+                {
+                  dryRun: true,
+                  purged: [],
+                  stalePaths,
+                  count: stalePaths.length,
+                  message: "Pass --yes to delete stale files in non-interactive or --json mode.",
+                },
+                0
+              );
+            }
+            console.log(
+              "\n⚠️  Refusing to delete stale files in non-interactive mode without --yes. Re-run with --yes or --dry-run.\n"
+            );
+            return;
           }
-        } catch (_) {}
-      }
+          const prompts = require("prompts");
+          const { confirmed } = await prompts({
+            type: "confirm",
+            name: "confirmed",
+            message: `Delete these ${stalePaths.length} file(s)?`,
+            initial: false,
+          });
+          if (!confirmed) {
+            console.log("\n❌ Purge cancelled.\n");
+            return;
+          }
+        }
 
-      if (argv.json) {
-        return jsonExit({ purged: deleted, errors, count: deleted.length }, errors.length > 0 ? 1 : 0);
-      }
+        // 6. Delete stale files (strictly bounded to configured output directories)
+        const fs = require("fs");
+        const path = require("path");
+        const deleted = [];
+        const errors = [];
+        const config = getLoadedConfig(argv);
+        const currentManifest = OpenApisync.loadManifest ? OpenApisync.loadManifest() : {};
+        const allowedBaseDirs = OpenApisync.getAllowedPurgeBaseDirs
+          ? OpenApisync.getAllowedPurgeBaseDirs(config, process.cwd(), currentManifest)
+          : [];
 
-      if (errors.length > 0) {
-        errors.forEach(e => console.error(`❌ ${e}`));
-        process.exit(1);
-      }
+        for (const filePath of stalePaths) {
+          if (
+            typeof OpenApisync.isPathSafeForPurge === "function" &&
+            !OpenApisync.isPathSafeForPurge(filePath, allowedBaseDirs, process.cwd())
+          ) {
+            errors.push(`Refusing to delete path outside configured output directory: ${filePath}`);
+            continue;
+          }
+          try {
+            if (fs.existsSync(filePath)) {
+              fs.unlinkSync(filePath);
+              deleted.push(filePath);
+              if (!silent && !argv.json) console.log(`   🗑️  Deleted: ${filePath}`);
+            }
+          } catch (err) {
+            errors.push(`Failed to delete ${filePath}: ${err.message}`);
+          }
+        }
+        if (deleted.length > 0 && typeof OpenApisync.cleanPurgedClientPaths === "function") {
+          OpenApisync.cleanPurgedClientPaths(deleted);
+        }
 
-      console.log(`\n✅ Purged ${deleted.length} stale file(s).\n`);
+        // 7. Also remove now-empty directories (strictly bounded)
+        const dirsToCheck = [...new Set(deleted.map(f => path.dirname(f)))];
+        for (const dir of dirsToCheck) {
+          if (
+            typeof OpenApisync.isDirSafeToRemoveEmpty === "function" &&
+            !OpenApisync.isDirSafeToRemoveEmpty(dir, allowedBaseDirs, process.cwd())
+          ) {
+            continue;
+          }
+          try {
+            const remaining = fs.readdirSync(dir);
+            if (remaining.length === 0) {
+              fs.rmdirSync(dir);
+              if (!silent && !argv.json) console.log(`   📁 Removed empty dir: ${dir}`);
+            }
+          } catch (_) {}
+        }
+
+        if (argv.json) {
+          return jsonExit({ purged: deleted, errors, count: deleted.length }, errors.length > 0 ? 1 : 0);
+        }
+
+        if (errors.length > 0) {
+          errors.forEach(e => console.error(`❌ ${e}`));
+          process.exit(1);
+        }
+
+        console.log(`\n✅ Purged ${deleted.length} stale file(s).\n`);
+      } catch (err) {
+        return handleCliError(argv, err, "PURGE_FAILED");
+      }
     }
   )
 

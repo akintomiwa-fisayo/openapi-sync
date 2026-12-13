@@ -1,5 +1,414 @@
+import fs from "fs";
+import path from "path";
 import { variableNameChar } from "./regex";
 import * as yaml from "js-yaml";
+
+const JS_RESERVED_WORDS = new Set([
+  "break",
+  "case",
+  "catch",
+  "class",
+  "const",
+  "continue",
+  "debugger",
+  "default",
+  "delete",
+  "do",
+  "else",
+  "enum",
+  "export",
+  "extends",
+  "false",
+  "finally",
+  "for",
+  "function",
+  "if",
+  "import",
+  "in",
+  "instanceof",
+  "new",
+  "null",
+  "return",
+  "super",
+  "switch",
+  "this",
+  "throw",
+  "true",
+  "try",
+  "typeof",
+  "var",
+  "void",
+  "while",
+  "with",
+  "as",
+  "implements",
+  "interface",
+  "let",
+  "package",
+  "private",
+  "protected",
+  "public",
+  "static",
+  "yield",
+  "any",
+  "boolean",
+  "constructor",
+  "declare",
+  "get",
+  "module",
+  "require",
+  "number",
+  "set",
+  "string",
+  "symbol",
+  "type",
+  "from",
+  "of",
+  "await",
+  "async",
+  "eval",
+  "arguments",
+]);
+
+/**
+ * Serialize a string as a safe JS/TS string literal (including quotes),
+ * escaping line/paragraph separators U+2028 and U+2029.
+ */
+export const serializeJsString = (text: string): string =>
+  JSON.stringify(String(text ?? ""))
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+
+/**
+ * Serialize an arbitrary JSON value into a safe JS/TS literal, or undefined if non-serializable.
+ */
+export const serializeJsLiteral = (value: unknown): string | undefined => {
+  const serialized = JSON.stringify(value);
+  if (typeof serialized !== "string") return undefined;
+  return serialized
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+};
+
+/**
+ * Escape text for safe placement inside a JS/TS backtick template literal.
+ */
+export const escapeJsTemplateLiteral = (text: string): string =>
+  String(text ?? "")
+    .replace(/\\/g, "\\\\")
+    .replace(/`/g, "\\`")
+    .replace(/\$\{/g, "\\${")
+    .replace(/\r/g, "\\r")
+    .replace(/\n/g, "\\n")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+
+/**
+ * Escape text for safe placement inside a single-quoted JS/TS string literal.
+ */
+export const escapeSingleQuotedJsString = (text: string): string =>
+  String(text ?? "")
+    .replace(/\\/g, "\\\\")
+    .replace(/'/g, "\\'")
+    .replace(/\r/g, "\\r")
+    .replace(/\n/g, "\\n")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+
+/**
+ * Serialize a string as a safe double-quoted Python 3 string literal.
+ */
+export const serializePythonString = (text: string): string => {
+  const str = String(text ?? "");
+  let escaped = "";
+  for (let i = 0; i < str.length; i++) {
+    const ch = str[i];
+    const code = str.charCodeAt(i);
+    if (ch === "\\") escaped += "\\\\";
+    else if (ch === '"') escaped += '\\"';
+    else if (ch === "\r") escaped += "\\r";
+    else if (ch === "\n") escaped += "\\n";
+    else if (ch === "\t") escaped += "\\t";
+    else if (
+      (code >= 0x00 && code <= 0x08) ||
+      code === 0x0b ||
+      code === 0x0c ||
+      (code >= 0x0e && code <= 0x1f) ||
+      code === 0x7f
+    ) {
+      escaped += `\\x${code.toString(16).padStart(2, "0")}`;
+    } else {
+      escaped += ch;
+    }
+  }
+  return `"${escaped}"`;
+};
+
+/**
+ * Escape text for safe inclusion inside a Python triple-double-quoted docstring (`"""..."""`).
+ */
+export const escapePythonDocstring = (text: string): string =>
+  String(text ?? "")
+    .replace(/\\/g, "\\\\")
+    .replace(/"{3,}|"$/g, (match) => '\\"'.repeat(match.length));
+
+/**
+ * Check whether a string is a syntactically valid JS/TS identifier.
+ */
+export const isValidJsIdentifier = (name: string): boolean =>
+  /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name);
+
+/**
+ * Sanitize an arbitrary string into a valid JS/TS identifier.
+ */
+export const sanitizeTsIdentifier = (
+  name: string,
+  fallback = "_",
+  options?: { allowReserved?: boolean }
+): string => {
+  const raw = String(name ?? "");
+  if (isValidJsIdentifier(raw)) {
+    return !options?.allowReserved && JS_RESERVED_WORDS.has(raw)
+      ? `${raw}_`
+      : raw;
+  }
+
+  let sanitized = raw.replace(/[^A-Za-z0-9_$]+/g, "_").replace(/^_+|_+$/g, "");
+  if (!sanitized) {
+    sanitized = fallback;
+  }
+  if (/^[0-9]/.test(sanitized)) {
+    sanitized = `_${sanitized}`;
+  }
+  if (!options?.allowReserved && JS_RESERVED_WORDS.has(sanitized)) {
+    sanitized = `${sanitized}_`;
+  }
+  return sanitized;
+};
+
+/**
+ * Validate and normalize a single folder segment derived from an OpenAPI tag.
+ */
+export const validateFolderSegment = (
+  rawName: string,
+  source = "tag"
+): string => {
+  const normalized = String(rawName ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, "-");
+
+  if (
+    !normalized ||
+    normalized === "." ||
+    normalized === ".." ||
+    normalized.includes("..") ||
+    normalized.includes("/") ||
+    normalized.includes("\\") ||
+    normalized.includes("\0") ||
+    /[:*?"<>|\r\n]/.test(normalized)
+  ) {
+    throw new Error(
+      `Invalid folderSplit ${source} "${rawName}": path traversal and path separators are not allowed.`
+    );
+  }
+
+  return normalized;
+};
+
+/**
+ * Validate a relative customFolder path returned by folderSplit.customFolder.
+ */
+export const validateCustomFolderPath = (rawFolder: string): string => {
+  const trimmed = String(rawFolder ?? "").trim();
+  if (
+    !trimmed ||
+    path.isAbsolute(trimmed) ||
+    trimmed.startsWith("/") ||
+    trimmed.startsWith("\\") ||
+    trimmed.includes("\\") ||
+    trimmed.includes("\0") ||
+    /[:*?"<>|\r\n]/.test(trimmed)
+  ) {
+    throw new Error(
+      `Invalid customFolder "${rawFolder}": must be a safe relative folder path inside the output directory.`
+    );
+  }
+
+  const segments = trimmed.split("/");
+  for (const seg of segments) {
+    if (!seg || seg === "." || seg === "..") {
+      throw new Error(
+        `Invalid customFolder "${rawFolder}": empty or dot segments are not allowed.`
+      );
+    }
+  }
+
+  return segments.join("/");
+};
+
+/**
+ * Ensure targetPath stays strictly contained within baseDir.
+ */
+export const assertPathWithinBase = (
+  baseDir: string,
+  targetPath: string,
+  label = "output path"
+): string => {
+  const resolvedBase = path.resolve(baseDir);
+  const resolvedTarget = path.resolve(targetPath);
+  const rel = path.relative(resolvedBase, resolvedTarget);
+
+  if (
+    rel === "" ||
+    rel === ".." ||
+    rel.startsWith(`..${path.sep}`) ||
+    path.isAbsolute(rel)
+  ) {
+    throw new Error(
+      `Refusing to access ${label} outside base directory "${resolvedBase}": "${resolvedTarget}".`
+    );
+  }
+
+  return resolvedTarget;
+};
+
+/**
+ * Escape all special regular-expression metacharacters in a literal string.
+ */
+export const escapeRegExp = (value: string): string =>
+  String(value ?? "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Type guard checking that a parsed JSON value is a non-null plain object (not an array).
+ */
+export const isPlainObject = (value: unknown): value is Record<string, any> =>
+  Boolean(value) && typeof value === "object" && !Array.isArray(value);
+
+/**
+ * Validate an API identifier so it cannot traverse outside its output root.
+ * Permits harmless characters such as dots and hyphens (e.g. "api.v2", "my-api")
+ * while blocking empty names, path separators, "..", control chars, and null bytes.
+ */
+export const validateApiName = (apiName: string): string => {
+  const raw = String(apiName ?? "");
+  const trimmed = raw.trim();
+  if (
+    !trimmed ||
+    trimmed === "." ||
+    trimmed === ".." ||
+    trimmed.includes("..") ||
+    trimmed.includes("/") ||
+    trimmed.includes("\\") ||
+    trimmed.includes("\0") ||
+    /[:*?"<>|\r\n]/.test(trimmed)
+  ) {
+    throw new Error(
+      `Invalid API name "${apiName}": path traversal and path separators are not allowed.`
+    );
+  }
+  return trimmed;
+};
+
+/**
+ * Resolve symlinks for an existing path (or its nearest existing ancestor)
+ * so containment checks work reliably on symlinked roots like macOS /var -> /private/var.
+ */
+export const canonicalizePath = (targetPath: string): string => {
+  const resolved = path.resolve(targetPath);
+  try {
+    return fs.realpathSync(resolved);
+  } catch (_) {
+    let current = resolved;
+    const suffix: string[] = [];
+    while (current) {
+      try {
+        const real = fs.realpathSync(current);
+        return suffix.length > 0 ? path.join(real, ...suffix.reverse()) : real;
+      } catch (_) {
+        const parent = path.dirname(current);
+        if (!parent || parent === current) break;
+        suffix.push(path.basename(current));
+        current = parent;
+      }
+    }
+    return resolved;
+  }
+};
+
+/**
+ * Ensure targetPath is strictly contained within at least one directory in baseDirs.
+ */
+export const assertPathWithinAnyBase = (
+  baseDirs: string[],
+  targetPath: string,
+  label = "output path"
+): string => {
+  const resolvedTarget = canonicalizePath(targetPath);
+  for (const baseDir of baseDirs) {
+    if (!baseDir) continue;
+    const resolvedBase = canonicalizePath(baseDir);
+    const rel = path.relative(resolvedBase, resolvedTarget);
+    if (
+      rel !== "" &&
+      rel !== ".." &&
+      !rel.startsWith(`..${path.sep}`) &&
+      !path.isAbsolute(rel)
+    ) {
+      return resolvedTarget;
+    }
+  }
+  throw new Error(
+    `Refusing to access ${label} outside allowed base directories: "${resolvedTarget}".`
+  );
+};
+
+const SENSITIVE_QUERY_PARAM_REGEX =
+  /(?:^|[_-])(key|api[_-]?key|token|access[_-]?token|auth|secret|password|passwd|pwd|sig|signature|credential|jwt)(?:$|[_-])/i;
+
+/**
+ * Strip embedded userinfo and redact sensitive query parameters from HTTP/HTTPS URLs.
+ */
+export const redactUrl = (rawUrl: string): string => {
+  if (!rawUrl || typeof rawUrl !== "string") return rawUrl;
+  if (!rawUrl.startsWith("http://") && !rawUrl.startsWith("https://")) {
+    return rawUrl;
+  }
+  try {
+    const parsed = new URL(rawUrl);
+    parsed.username = "";
+    parsed.password = "";
+    for (const key of Array.from(parsed.searchParams.keys())) {
+      if (SENSITIVE_QUERY_PARAM_REGEX.test(key)) {
+        parsed.searchParams.set(key, "REDACTED");
+      }
+    }
+    return parsed.toString();
+  } catch (_) {
+    return rawUrl.replace(/\/\/[^/@]+@/g, "//");
+  }
+};
+
+/**
+ * Redact secrets from an IApiSource value while preserving its original string-vs-object shape.
+ */
+export const redactApiSourceForDisplay = <
+  T extends string | { url: string; auth?: { type: string } & Record<string, any>; [k: string]: any }
+>(
+  source: T
+): T => {
+  if (typeof source === "string") {
+    return redactUrl(source) as T;
+  }
+  if (!source || typeof source !== "object") {
+    return source;
+  }
+  return {
+    ...source,
+    url: typeof source.url === "string" ? redactUrl(source.url) : source.url,
+    ...(source.auth ? { auth: { type: source.auth.type } } : {}),
+  } as T;
+};
 
 /**
  * Check if a value is a JSON object
@@ -150,8 +559,9 @@ export const JSONStringify = (obj: Record<string, any>, indent = 1) => {
   for (let i = 0; i < keys.length; i++) {
     const key = keys[i];
     const value = obj[key];
+    const safeKey = isValidJsIdentifier(key) ? key : serializeJsString(key);
 
-    result += "\n" + "    ".repeat(indent) + key + ": ";
+    result += "\n" + "    ".repeat(indent) + safeKey + ": ";
 
     if (Array.isArray(value)) {
       result += "[";
@@ -160,7 +570,10 @@ export const JSONStringify = (obj: Record<string, any>, indent = 1) => {
         if (typeof item === "object" && item !== null) {
           result += JSONStringify(item, indent + 1);
         } else {
-          result += typeof item === "string" ? `"${item}"` : item;
+          result +=
+            typeof item === "string"
+              ? serializeJsString(item)
+              : (serializeJsLiteral(item) ?? "undefined");
         }
         if (j < value.length - 1) {
           result += ", ";
@@ -446,8 +859,9 @@ const normalizeMarkerCommentPrefix = (
 ): string => {
   if (!block) return block;
 
+  const escapedMarker = escapeRegExp(markerText);
   const markerLineRegex = new RegExp(
-    `^\\s*//\\s*(?:={3,}|🔒\\s+${markerText}\\s+(?:START|END)|Add your custom code (?:below|above) this line|This section will be preserved during regeneration)\\s*$`
+    `^\\s*//\\s*(?:={3,}|🔒\\s+${escapedMarker}\\s+(?:START|END)|Add your custom code (?:below|above) this line|This section will be preserved during regeneration)\\s*$`
   );
 
   return block

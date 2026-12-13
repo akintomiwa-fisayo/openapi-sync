@@ -1,4 +1,9 @@
 import type { Method } from "axios";
+import {
+  escapeJsTemplateLiteral,
+  sanitizeTsIdentifier,
+  serializeJsString,
+} from "../helpers";
 
 /**
  * Descriptor representing an endpoint to be rendered with shared paths.
@@ -10,6 +15,9 @@ export interface SharedPathEndpointDescriptor {
   method: Method | string;
   endpointPath: string;
   relPath: string;
+  relPathParts?: Array<
+    { kind: "static"; value: string } | { kind: "var"; name: string }
+  >;
   variables: string[];
   paramSignature: string;
   isObject: boolean;
@@ -86,6 +94,20 @@ function disambiguateName(base: string, existingNames?: Set<string>): string {
   return unique;
 }
 
+function sanitizeParamSignature(sig: string): string {
+  if (!sig) return "";
+  return sig
+    .split(",")
+    .map((entry) => {
+      const colonIdx = entry.indexOf(":");
+      if (colonIdx === -1) return sanitizeTsIdentifier(entry.trim(), "param");
+      const rawVar = entry.slice(0, colonIdx).trim();
+      const typePart = entry.slice(colonIdx + 1);
+      return `${sanitizeTsIdentifier(rawVar, "param")}:${typePart}`;
+    })
+    .join(",");
+}
+
 /**
  * Helper to construct the URL expression (string template or function) for a given endpoint.
  */
@@ -93,18 +115,75 @@ function buildPathExpression(
   item: SharedPathEndpointDescriptor,
   hasBaseUrl: boolean
 ): string {
+  if (item.relPathParts) {
+    const parts = item.relPathParts.map((p) => ({ ...p }));
+    if (parts.length === 0) {
+      parts.push({ kind: "static", value: "/" });
+    } else if (parts[0].kind === "static") {
+      if (!parts[0].value.startsWith("/")) {
+        parts[0].value = `/${parts[0].value}`;
+      }
+    } else {
+      parts.unshift({ kind: "static", value: "/" });
+    }
+
+    if (item.variables.length === 0) {
+      const rawRel = parts
+        .map((p) => (p.kind === "static" ? p.value : ""))
+        .join("");
+      if (hasBaseUrl) {
+        return `\`\${BASE_URL}${escapeJsTemplateLiteral(rawRel)}\``;
+      }
+      return serializeJsString(rawRel);
+    }
+
+    const safeSig = sanitizeParamSignature(item.paramSignature);
+    const body = parts
+      .map((p) =>
+        p.kind === "static"
+          ? escapeJsTemplateLiteral(p.value)
+          : `\${${sanitizeTsIdentifier(p.name, "param")}}`
+      )
+      .join("");
+    return hasBaseUrl
+      ? `(${safeSig}) => \`\${BASE_URL}${body}\``
+      : `(${safeSig}) => \`${body}\``;
+  }
+
   const rel = item.relPath.startsWith("/") ? item.relPath : `/${item.relPath}`;
   if (item.variables.length > 0) {
-    if (hasBaseUrl) {
-      return `(${item.paramSignature}) => \`\${BASE_URL}${rel}\``;
-    } else {
-      return `(${item.paramSignature}) => \`${rel}\``;
+    const safeSig = sanitizeParamSignature(item.paramSignature);
+    const escapedVarTokens = item.variables.map((v) =>
+      v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+    );
+    const tokenRegex = new RegExp(
+      `\\$\\{(${escapedVarTokens.join("|")})\\}`,
+      "g"
+    );
+    let escapedRel = "";
+    let lastIndex = 0;
+    let match: RegExpExecArray | null;
+    while ((match = tokenRegex.exec(rel)) !== null) {
+      if (match.index > lastIndex) {
+        escapedRel += escapeJsTemplateLiteral(
+          rel.slice(lastIndex, match.index)
+        );
+      }
+      escapedRel += `\${${sanitizeTsIdentifier(match[1], "param")}}`;
+      lastIndex = tokenRegex.lastIndex;
     }
+    if (lastIndex < rel.length) {
+      escapedRel += escapeJsTemplateLiteral(rel.slice(lastIndex));
+    }
+
+    return hasBaseUrl
+      ? `(${safeSig}) => \`\${BASE_URL}${escapedRel}\``
+      : `(${safeSig}) => \`${escapedRel}\``;
   } else {
     if (hasBaseUrl) {
-      return `\`\${BASE_URL}${rel}\``;
+      return `\`\${BASE_URL}${escapeJsTemplateLiteral(rel)}\``;
     } else {
-      return `"${rel}"`;
+      return serializeJsString(rel);
     }
   }
 }
@@ -161,7 +240,7 @@ export function renderEndpointsWithSharedPaths(
   // 3. Build header with BASE_URL if applicable
   let out = "";
   if (hasBaseUrl) {
-    out += `const BASE_URL = "${normalizedServer}";\n\n`;
+    out += `const BASE_URL = ${serializeJsString(normalizedServer)};\n\n`;
   }
   if (pathDefs.length > 0) {
     out += pathDefs.join("\n") + "\n\n";
@@ -173,16 +252,20 @@ export function renderEndpointsWithSharedPaths(
     const urlExpr = isShared
       ? pathToVarName.get(item.endpointPath)!
       : buildPathExpression(item, hasBaseUrl);
+    const safeName = sanitizeTsIdentifier(item.name, "endpoint");
+    const serializedTags = JSON.stringify(item.content.tags || [])
+      .replace(/\u2028/g, "\\u2028")
+      .replace(/\u2029/g, "\\u2029");
 
     if (item.isObject) {
-      out += `${item.doc}export const ${item.name} = {\n` +
+      out += `${item.doc}export const ${safeName} = {\n` +
         `\tmethod: ${item.content.method},\n` +
         `\toperationId: ${item.content.operationId},\n` +
         `\turl: ${urlExpr},\n` +
-        `\ttags: ${JSON.stringify(item.content.tags || [])}\n` +
+        `\ttags: ${serializedTags}\n` +
         `};\n`;
     } else {
-      out += `${item.doc}export const ${item.name} = ${urlExpr};\n`;
+      out += `${item.doc}export const ${safeName} = ${urlExpr};\n`;
     }
   }
 

@@ -11,7 +11,15 @@ import {
   generateRTKQuery,
 } from "../client-generators";
 import { makeLogger, ProgressLogger } from "../logger";
-import { mergeCustomCode } from "../helpers";
+import {
+  assertPathWithinBase,
+  escapeSingleQuotedJsString,
+  mergeCustomCode,
+  sanitizeTsIdentifier,
+  validateApiName,
+  validateCustomFolderPath,
+  validateFolderSegment,
+} from "../helpers";
 
 /**
  * Check if required peer dependencies are installed in the host project.
@@ -86,7 +94,7 @@ const getFolderForEndpoint = (
       operationId: endpoint.operationId,
       summary: endpoint.summary,
     });
-    if (customFolder) return customFolder;
+    if (customFolder) return validateCustomFolderPath(customFolder);
   }
 
   // Use tag-based splitting if enabled
@@ -95,7 +103,7 @@ const getFolderForEndpoint = (
     endpoint.tags &&
     endpoint.tags.length > 0
   ) {
-    return endpoint.tags[0].toLowerCase().replace(/\s+/g, "-");
+    return validateFolderSegment(endpoint.tags[0], "tag");
   }
 
   // Default folder
@@ -177,7 +185,8 @@ export const generateClients = async (
   outputFolder: string,
   silent = false
 ): Promise<string[]> => {
-  const clientConfig = resolveClientConfigForApi(rawClientConfig, apiName);
+  const safeApiName = validateApiName(apiName);
+  const clientConfig = resolveClientConfigForApi(rawClientConfig, safeApiName);
   const log = makeLogger(silent);
   const writtenFiles: string[] = [];
   // Filter endpoints based on config
@@ -196,7 +205,7 @@ export const generateClients = async (
   }
   const clientOutputDir =
     (typeof clientConfig.outputDir === "string" ? clientConfig.outputDir : undefined) ||
-    path.join(outputFolder, apiName, "client");
+    path.join(outputFolder, safeApiName, "client");
 
   // Check if folder splitting is enabled
   const isFolderSplitEnabled = !!(
@@ -210,7 +219,7 @@ export const generateClients = async (
 
   if (isFolderSplitEnabled) {
     // Group endpoints by folder
-    const endpointsByFolder: Record<string, EndpointInfo[]> = {};
+    const endpointsByFolder: Record<string, EndpointInfo[]> = Object.create(null);
     filteredEndpoints.forEach((endpoint) => {
       const folderName = getFolderForEndpoint(endpoint, config);
       if (!endpointsByFolder[folderName]) {
@@ -219,16 +228,26 @@ export const generateClients = async (
       endpointsByFolder[folderName].push(endpoint);
     });
 
-    const clientBaseDir = clientConfig.outputDir || path.join(outputFolder, apiName);
-    const syncBaseDir = path.join(outputFolder, apiName);
+    const clientBaseDir = clientConfig.outputDir || path.join(outputFolder, safeApiName);
+    const syncBaseDir = path.join(outputFolder, safeApiName);
+    const resolvedClientBaseDir = path.resolve(clientBaseDir);
+    const resolvedSyncBaseDir = path.resolve(syncBaseDir);
 
     // Generate clients for each folder
     const folderNames = Object.keys(endpointsByFolder);
     for (const [folderName, folderEndpoints] of Object.entries(
       endpointsByFolder
     )) {
-      const tagFolderPath = path.join(clientBaseDir, folderName);
-      const syncTagFolderPath = path.join(syncBaseDir, folderName);
+      const tagFolderPath = assertPathWithinBase(
+        resolvedClientBaseDir,
+        path.resolve(resolvedClientBaseDir, folderName),
+        "folderSplit client directory"
+      );
+      const syncTagFolderPath = assertPathWithinBase(
+        resolvedSyncBaseDir,
+        path.resolve(resolvedSyncBaseDir, folderName),
+        "folderSplit sync directory"
+      );
       await fs.promises.mkdir(tagFolderPath, { recursive: true });
 
       log.log(
@@ -274,7 +293,7 @@ export const generateClients = async (
   }
 
   // Non-folder-split mode: Generate single clients.ts and hooks.ts at API folder level or custom outputDir
-  const apiFolderPath = path.join(outputFolder, apiName);
+  const apiFolderPath = path.join(outputFolder, safeApiName);
   const destDir = clientConfig.outputDir
     ? (path.isAbsolute(clientConfig.outputDir)
         ? clientConfig.outputDir
@@ -291,6 +310,8 @@ export const generateClients = async (
     typesImportPath = `${rel}/types`;
     endpointsImportPath = `${rel}/endpoints`;
   }
+  const safeTypesImportPath = escapeSingleQuotedJsString(typesImportPath);
+  const safeEndpointsImportPath = escapeSingleQuotedJsString(endpointsImportPath);
 
   const endpointValueType =
     config?.endpoints?.value?.type === "object" ? "object" : "string";
@@ -306,8 +327,8 @@ export const generateClients = async (
       );
       // Update import paths to be relative to the destination directory
       fetchContent = fetchContent
-        .replace(`} from '../types';`, `} from '${typesImportPath}';`)
-        .replace(`} from '../endpoints';`, `} from '${endpointsImportPath}';`);
+        .replace(`} from '../types';`, `} from '${safeTypesImportPath}';`)
+        .replace(`} from '../endpoints';`, `} from '${safeEndpointsImportPath}';`);
       await writeClientFile(
         path.join(destDir, "clients.ts"),
         fetchContent,
@@ -326,8 +347,8 @@ export const generateClients = async (
       );
       // Update import paths to be relative to the destination directory
       axiosContent = axiosContent
-        .replace(`} from '../types';`, `} from '${typesImportPath}';`)
-        .replace(`} from '../endpoints';`, `} from '${endpointsImportPath}';`);
+        .replace(`} from '../types';`, `} from '${safeTypesImportPath}';`)
+        .replace(`} from '../endpoints';`, `} from '${safeEndpointsImportPath}';`);
       await writeClientFile(
         path.join(destDir, "clients.ts"),
         axiosContent,
@@ -347,8 +368,8 @@ export const generateClients = async (
       );
       // Update import paths to be relative to the destination directory
       rqClientContent = rqClientContent
-        .replace(`} from '../types';`, `} from '${typesImportPath}';`)
-        .replace(`} from '../endpoints';`, `} from '${endpointsImportPath}';`);
+        .replace(`} from '../types';`, `} from '${safeTypesImportPath}';`)
+        .replace(`} from '../endpoints';`, `} from '${safeEndpointsImportPath}';`);
       await writeClientFile(
         path.join(destDir, "clients.ts"),
         rqClientContent,
@@ -364,8 +385,8 @@ export const generateClients = async (
       );
       // Update imports to use destination directory and clients.ts instead of client.ts
       rqHooksContent = rqHooksContent
-        .replace(`} from '../types';`, `} from '${typesImportPath}';`)
-        .replace(`} from '../endpoints';`, `} from '${endpointsImportPath}';`)
+        .replace(`} from '../types';`, `} from '${safeTypesImportPath}';`)
+        .replace(`} from '../endpoints';`, `} from '${safeEndpointsImportPath}';`)
         .replace(
           `import apiClient from './client';`,
           `import apiClient from './clients';`
@@ -389,8 +410,8 @@ export const generateClients = async (
       );
       // Update import paths to be relative to the destination directory
       swrClientContent = swrClientContent
-        .replace(`} from '../types';`, `} from '${typesImportPath}';`)
-        .replace(`} from '../endpoints';`, `} from '${endpointsImportPath}';`);
+        .replace(`} from '../types';`, `} from '${safeTypesImportPath}';`)
+        .replace(`} from '../endpoints';`, `} from '${safeEndpointsImportPath}';`);
       await writeClientFile(
         path.join(destDir, "clients.ts"),
         swrClientContent,
@@ -403,8 +424,8 @@ export const generateClients = async (
       let swrHooksContent = generateSWRHooks(filteredEndpoints, clientConfig);
       // Update imports to use destination directory and clients.ts instead of client.ts
       swrHooksContent = swrHooksContent
-        .replace(`} from '../types';`, `} from '${typesImportPath}';`)
-        .replace(`} from '../endpoints';`, `} from '${endpointsImportPath}';`)
+        .replace(`} from '../types';`, `} from '${safeTypesImportPath}';`)
+        .replace(`} from '../endpoints';`, `} from '${safeEndpointsImportPath}';`)
         .replace(
           `import apiClient from './client';`,
           `import apiClient from './clients';`
@@ -426,8 +447,8 @@ export const generateClients = async (
       );
       // Update import paths to be relative to the destination directory
       rtkContent = rtkContent
-        .replace(`} from '../types';`, `} from '${typesImportPath}';`)
-        .replace(`} from '../endpoints';`, `} from '${endpointsImportPath}';`);
+        .replace(`} from '../types';`, `} from '${safeTypesImportPath}';`)
+        .replace(`} from '../endpoints';`, `} from '${safeEndpointsImportPath}';`);
       await writeClientFile(
         path.join(destDir, "api.ts"),
         rtkContent,
@@ -773,6 +794,13 @@ const generateClientForFolder = async (
     typesImportPath = `${rel}/types`;
     endpointsImportPath = `${rel}/endpoints`;
   }
+  const safeTypesImportPath = escapeSingleQuotedJsString(typesImportPath);
+  const safeEndpointsImportPath = escapeSingleQuotedJsString(endpointsImportPath);
+  const safeFolderNameIdent = sanitizeTsIdentifier(
+    folderName.replace(/-/g, "_"),
+    "folder",
+    { allowReserved: true }
+  );
 
   const endpointValueType =
     config?.endpoints?.value?.type === "object" ? "object" : "string";
@@ -788,8 +816,8 @@ const generateClientForFolder = async (
       );
       // Update the import paths
       clientContent = clientContent
-        .replace(`} from '../types';`, `} from '${typesImportPath}';`)
-        .replace(`} from '../endpoints';`, `} from '${endpointsImportPath}';`);
+        .replace(`} from '../types';`, `} from '${safeTypesImportPath}';`)
+        .replace(`} from '../endpoints';`, `} from '${safeEndpointsImportPath}';`);
       await writeClientFile(
         path.join(outputDir, "client.ts"),
         clientContent,
@@ -808,8 +836,8 @@ const generateClientForFolder = async (
       );
       // Update the import paths
       clientContent = clientContent
-        .replace(`} from '../types';`, `} from '${typesImportPath}';`)
-        .replace(`} from '../endpoints';`, `} from '${endpointsImportPath}';`);
+        .replace(`} from '../types';`, `} from '${safeTypesImportPath}';`)
+        .replace(`} from '../endpoints';`, `} from '${safeEndpointsImportPath}';`);
       await writeClientFile(
         path.join(outputDir, "client.ts"),
         clientContent,
@@ -829,8 +857,8 @@ const generateClientForFolder = async (
       );
       // Update the import paths
       clientContent = clientContent
-        .replace(`} from '../types';`, `} from '${typesImportPath}';`)
-        .replace(`} from '../endpoints';`, `} from '${endpointsImportPath}';`);
+        .replace(`} from '../types';`, `} from '${safeTypesImportPath}';`)
+        .replace(`} from '../endpoints';`, `} from '${safeEndpointsImportPath}';`);
       await writeClientFile(
         path.join(outputDir, "client.ts"),
         clientContent,
@@ -843,15 +871,14 @@ const generateClientForFolder = async (
       hooksContent = generateReactQueryHooks(endpoints, clientConfig);
       // Update the import paths
       hooksContent = hooksContent
-        .replace(`} from '../types';`, `} from '${typesImportPath}';`)
-        .replace(`} from '../endpoints';`, `} from '${endpointsImportPath}';`);
+        .replace(`} from '../types';`, `} from '${safeTypesImportPath}';`)
+        .replace(`} from '../endpoints';`, `} from '${safeEndpointsImportPath}';`);
 
       // When folder-split, import from centralized clients
       if (isFolderSplit) {
-        const safeFolderName = folderName.replace(/-/g, "_");
         hooksContent = hooksContent.replace(
           `import apiClient from './client';`,
-          `import { ${safeFolderName}Client as apiClient } from '../clients';`
+          `import { ${safeFolderNameIdent}Client as apiClient } from '../clients';`
         );
       }
 
@@ -874,8 +901,8 @@ const generateClientForFolder = async (
       );
       // Update the import paths
       clientContent = clientContent
-        .replace(`} from '../types';`, `} from '${typesImportPath}';`)
-        .replace(`} from '../endpoints';`, `} from '${endpointsImportPath}';`);
+        .replace(`} from '../types';`, `} from '${safeTypesImportPath}';`)
+        .replace(`} from '../endpoints';`, `} from '${safeEndpointsImportPath}';`);
       await writeClientFile(
         path.join(outputDir, "client.ts"),
         clientContent,
@@ -888,15 +915,14 @@ const generateClientForFolder = async (
       hooksContent = generateSWRHooks(endpoints, clientConfig);
       // Update the import paths
       hooksContent = hooksContent
-        .replace(`} from '../types';`, `} from '${typesImportPath}';`)
-        .replace(`} from '../endpoints';`, `} from '${endpointsImportPath}';`);
+        .replace(`} from '../types';`, `} from '${safeTypesImportPath}';`)
+        .replace(`} from '../endpoints';`, `} from '${safeEndpointsImportPath}';`);
 
       // When folder-split, import from centralized clients
       if (isFolderSplit) {
-        const safeFolderName = folderName.replace(/-/g, "_");
         hooksContent = hooksContent.replace(
           `import apiClient from './client';`,
-          `import { ${safeFolderName}Client as apiClient } from '../clients';`
+          `import { ${safeFolderNameIdent}Client as apiClient } from '../clients';`
         );
       }
 
@@ -916,7 +942,7 @@ const generateClientForFolder = async (
             ...clientConfig,
             rtkQuery: {
               ...clientConfig.rtkQuery,
-              apiName: folderName.replace(/-/g, "_"),
+              apiName: safeFolderNameIdent,
             },
           }
         : clientConfig;
@@ -928,8 +954,8 @@ const generateClientForFolder = async (
       );
       // Update the import paths
       hooksContent = hooksContent
-        .replace(`} from '../types';`, `} from '${typesImportPath}';`)
-        .replace(`} from '../endpoints';`, `} from '${endpointsImportPath}';`);
+        .replace(`} from '../types';`, `} from '${safeTypesImportPath}';`)
+        .replace(`} from '../endpoints';`, `} from '${safeEndpointsImportPath}';`);
       await writeClientFile(
         path.join(outputDir, "api.ts"),
         hooksContent,
@@ -968,6 +994,11 @@ const generateRootAggregatorClient = async (
   config: IConfig,
   sink: string[] = []
 ): Promise<void> => {
+  const toSafeFolderIdent = (name: string) =>
+    sanitizeTsIdentifier(name.replace(/-/g, "_"), "folder", {
+      allowReserved: true,
+    });
+
   // Special handling for RTK Query - generate apis.ts
   if (clientType === "rtk-query") {
     let apisContent = `// Generated RTK Query APIs\n`;
@@ -976,14 +1007,14 @@ const generateRootAggregatorClient = async (
 
     // Import all API slices
     folderNames.forEach((folderName) => {
-      const safeFolderName = folderName.replace(/-/g, "_");
-      apisContent += `import ${safeFolderName}Api from './${folderName}/api';\n`;
+      const safeFolderName = toSafeFolderIdent(folderName);
+      apisContent += `import ${safeFolderName}Api from './${escapeSingleQuotedJsString(folderName)}/api';\n`;
     });
 
     apisContent += `\n// Export all API slices\n`;
     folderNames.forEach((folderName) => {
-      const safeFolderName = folderName.replace(/-/g, "_");
-      apisContent += `export { default as ${safeFolderName}Api } from './${folderName}/api';\n`;
+      const safeFolderName = toSafeFolderIdent(folderName);
+      apisContent += `export { default as ${safeFolderName}Api } from './${escapeSingleQuotedJsString(folderName)}/api';\n`;
     });
 
     // Generate helper to configure store with minimal code
@@ -1003,13 +1034,13 @@ const generateRootAggregatorClient = async (
     apisContent += `export const setupApiStore = {\n`;
     apisContent += `  reducer: {\n`;
     folderNames.forEach((folderName) => {
-      const safeFolderName = folderName.replace(/-/g, "_");
+      const safeFolderName = toSafeFolderIdent(folderName);
       apisContent += `    [${safeFolderName}Api.reducerPath]: ${safeFolderName}Api.reducer,\n`;
     });
     apisContent += `  },\n`;
     apisContent += `  middleware: [\n`;
     folderNames.forEach((folderName) => {
-      const safeFolderName = folderName.replace(/-/g, "_");
+      const safeFolderName = toSafeFolderIdent(folderName);
       apisContent += `    ${safeFolderName}Api.middleware,\n`;
     });
     apisContent += `  ],\n`;
@@ -1029,24 +1060,24 @@ const generateRootAggregatorClient = async (
   if (clientType === "fetch") {
     // For Fetch clients, import and re-export the default objects
     folderNames.forEach((folderName) => {
-      const safeFolderName = folderName.replace(/-/g, "_");
-      clientContent += `export { default as ${safeFolderName}Client } from './${folderName}/client';\n`;
+      const safeFolderName = toSafeFolderIdent(folderName);
+      clientContent += `export { default as ${safeFolderName}Client } from './${escapeSingleQuotedJsString(folderName)}/client';\n`;
     });
   } else {
     // For Axios clients, import and re-export the classes
     folderNames.forEach((folderName) => {
-      const safeFolderName = folderName.replace(/-/g, "_");
+      const safeFolderName = toSafeFolderIdent(folderName);
       const className = `${
         safeFolderName.charAt(0).toUpperCase() + safeFolderName.slice(1)
       }ApiClient`;
-      clientContent += `import ${className} from './${folderName}/client';\n`;
+      clientContent += `import ${className} from './${escapeSingleQuotedJsString(folderName)}/client';\n`;
       clientContent += `export { ${className} };\n`;
     });
 
     // Create instances from classes
     clientContent += `\n// Create client instances\n`;
     folderNames.forEach((folderName) => {
-      const safeFolderName = folderName.replace(/-/g, "_");
+      const safeFolderName = toSafeFolderIdent(folderName);
       const className = `${
         safeFolderName.charAt(0).toUpperCase() + safeFolderName.slice(1)
       }ApiClient`;
@@ -1058,15 +1089,15 @@ const generateRootAggregatorClient = async (
   if (clientType === "fetch") {
     clientContent += `\n// Import clients for aggregation\n`;
     folderNames.forEach((folderName) => {
-      const safeFolderName = folderName.replace(/-/g, "_");
-      clientContent += `import ${safeFolderName}_client from './${folderName}/client';\n`;
+      const safeFolderName = toSafeFolderIdent(folderName);
+      clientContent += `import ${safeFolderName}_client from './${escapeSingleQuotedJsString(folderName)}/client';\n`;
     });
   }
 
   clientContent += `\n// Aggregate all client instances\n`;
   clientContent += `export const clients = {\n`;
   folderNames.forEach((folderName) => {
-    const safeFolderName = folderName.replace(/-/g, "_");
+    const safeFolderName = toSafeFolderIdent(folderName);
     if (clientType === "fetch") {
       clientContent += `  ${safeFolderName}: ${safeFolderName}_client,\n`;
     } else {
@@ -1087,7 +1118,7 @@ const generateRootAggregatorClient = async (
     clientContent += `  timeout?: number;\n`;
     clientContent += `}) => {\n`;
     folderNames.forEach((folderName) => {
-      const safeFolderName = folderName.replace(/-/g, "_");
+      const safeFolderName = toSafeFolderIdent(folderName);
       clientContent += `  ${safeFolderName}Client.updateConfig(config);\n`;
     });
     clientContent += `};\n\n`;
@@ -1102,7 +1133,7 @@ const generateRootAggregatorClient = async (
     clientContent += `  auth?: { token?: string };\n`;
     clientContent += `}) => {\n`;
     folderNames.forEach((folderName) => {
-      const safeFolderName = folderName.replace(/-/g, "_");
+      const safeFolderName = toSafeFolderIdent(folderName);
       clientContent += `  ${safeFolderName}_client.setApiConfig(config);\n`;
     });
     clientContent += `};\n\n`;
@@ -1118,10 +1149,9 @@ const generateRootAggregatorClient = async (
   clientContent += `// });\n`;
   clientContent += `//\n`;
   clientContent += `// // Use specific client\n`;
-  clientContent += `// const data = await clients.${folderNames[0]?.replace(
-    /-/g,
-    "_"
-  )}.someMethod(...);\n`;
+  clientContent += `// const data = await clients.${
+    folderNames[0] ? toSafeFolderIdent(folderNames[0]) : "default"
+  }.someMethod(...);\n`;
 
   await writeClientFile(
     path.join(outputDir, "clients.ts"),
@@ -1137,7 +1167,7 @@ const generateRootAggregatorClient = async (
     hooksContent += `// Aggregates all folder-split hooks\n\n`;
 
     folderNames.forEach((folderName) => {
-      hooksContent += `export * from './${folderName}/hooks';\n`;
+      hooksContent += `export * from './${escapeSingleQuotedJsString(folderName)}/hooks';\n`;
     });
 
     hooksContent += `\n// Example usage:\n`;
@@ -1206,17 +1236,23 @@ export const dryRunClientFiles = (
             operationId: ep.operationId,
             summary: ep.summary,
           });
-          if (cf) return cf;
+          if (cf) return validateCustomFolderPath(cf);
         }
         if (config?.folderSplit?.byTags && ep.tags && ep.tags.length > 0) {
-          return ep.tags[0].toLowerCase().replace(/\s+/g, "-");
+          return validateFolderSegment(ep.tags[0], "tag");
         }
         return "default";
       })();
       if (!seen.has(folder)) { seen.add(folder); folderNames.push(folder); }
     }
 
+    const resolvedApiFolderPath = path.resolve(apiFolderPath);
     for (const folderName of folderNames) {
+      assertPathWithinBase(
+        resolvedApiFolderPath,
+        path.resolve(resolvedApiFolderPath, folderName),
+        "folderSplit dry-run directory"
+      );
       const tagDir = path.join(apiFolderPath, folderName);
       if (clientType === "rtk-query") {
         files.push(path.join(tagDir, "api.ts"));

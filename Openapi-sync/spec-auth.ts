@@ -1,6 +1,8 @@
 import fs from "fs";
 import path from "path";
 import { ISpecAuth, IApiSource } from "../types";
+import { ConfigValidationError } from "../errors";
+import { isPlainObject } from "../helpers";
 import type { AxiosRequestConfig } from "axios";
 
 const loadedEnvCwds = new Set<string>();
@@ -102,19 +104,37 @@ export function resolveEnvPlaceholders(value: string): string {
  */
 export function buildAuthConfig(auth?: ISpecAuth): Pick<AxiosRequestConfig, "headers" | "params"> {
   if (!auth) return {};
+  if (!isPlainObject(auth)) {
+    throw new ConfigValidationError("auth", "Auth configuration must be an object.");
+  }
 
   switch (auth.type) {
     case "bearer": {
+      if (typeof auth.token !== "string") {
+        throw new ConfigValidationError("auth.token", "Bearer auth requires a string 'token'.");
+      }
       const token = resolveEnvPlaceholders(auth.token);
       return { headers: { Authorization: `Bearer ${token}` } };
     }
     case "basic": {
+      if (typeof auth.username !== "string" || typeof auth.password !== "string") {
+        throw new ConfigValidationError(
+          "auth",
+          "Basic auth requires string 'username' and 'password'."
+        );
+      }
       const user = resolveEnvPlaceholders(auth.username);
       const pass = resolveEnvPlaceholders(auth.password);
       const encoded = Buffer.from(`${user}:${pass}`).toString("base64");
       return { headers: { Authorization: `Basic ${encoded}` } };
     }
     case "apiKey": {
+      if (typeof auth.name !== "string" || auth.name.trim().length === 0 || typeof auth.value !== "string") {
+        throw new ConfigValidationError(
+          "auth",
+          "API key auth requires non-empty string 'name' and string 'value'."
+        );
+      }
       const keyVal = resolveEnvPlaceholders(auth.value);
       if (auth.in === "header") {
         return { headers: { [auth.name]: keyVal } };
@@ -124,8 +144,17 @@ export function buildAuthConfig(auth?: ISpecAuth): Pick<AxiosRequestConfig, "hea
       }
     }
     case "custom": {
+      if (!isPlainObject(auth.headers)) {
+        throw new ConfigValidationError("auth.headers", "Custom auth requires a 'headers' object.");
+      }
       const headers: Record<string, string> = {};
       for (const [k, v] of Object.entries(auth.headers)) {
+        if (typeof v !== "string") {
+          throw new ConfigValidationError(
+            `auth.headers.${k}`,
+            `Custom auth header "${k}" must have a string value.`
+          );
+        }
         headers[k] = resolveEnvPlaceholders(v);
       }
       return { headers };

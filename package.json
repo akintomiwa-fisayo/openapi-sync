@@ -1,6 +1,6 @@
 {
 	"name": "openapi-sync",
-	"version": "6.6.3",
+	"version": "6.6.4",
 	"description": "A powerful developer tool that automates API documentation synchronization with your codebase using OpenAPI specifications. Generates TypeScript types, fully-typed API clients (Fetch, Next.js Fetch, Axios, React Query, SWR, RTK Query), endpoint definitions, runtime validation schemas (Zod, Yup, Joi), and comprehensive documentation with enterprise-grade reliability",
 	"main": "dist/index.js",
 	"module": "dist/index.mjs",
@@ -99,7 +99,7 @@
 	},
 	"scripts": {
 		"build": "rm -rf dist && tsup",
-		"prepublishOnly": "npm run build",
+		"prepublishOnly": "npm test && npm run build",
 		"publish-package": "npm publish",
 		"publish:mcp": "cd packages/openapi-sync-mcp && npm publish --access public",
 		"test": "jest",
@@ -119,8 +119,7 @@
 		"source-map-explorer": "^2.5.3",
 		"ts-jest": "^29.4.4",
 		"tsup": "^8.5.0",
-		"typescript": "^5.5.4",
-		"zod": "^3.23.8"
+		"typescript": "^5.5.4"
 	},
 	"dependencies": {
 		"@apidevtools/swagger-parser": "^12.0.0",
@@ -134,7 +133,8 @@
 		"lodash.get": "^4.4.2",
 		"lodash.isequal": "^4.5.0",
 		"prompts": "^2.4.2",
-		"yargs": "^17.7.2"
+		"yargs": "^17.7.2",
+		"zod": "^3.25.0 || ^4.0.0"
 	},
 	"peerDependencies": {
 		"joi": ">=17.0.0",
@@ -154,6 +154,8 @@
 	},
 	"overrides": {
 		"esbuild": "0.28.1",
-		"js-yaml": "$js-yaml"
+		"glob": "^14.0.7",
+		"js-yaml": "$js-yaml",
+		"minimatch": "^11.0.10"
 	}
 }

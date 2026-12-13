@@ -10,6 +10,13 @@ import { tryLoadConfig } from "./config-loader";
 import { buildAuthConfig, extractApiUrl, extractApiAuth } from "./spec-auth";
 import { countSpecOperations, verifySpecPinAndLock } from "./lock";
 import { stripErrorRecovery } from "../errors";
+import {
+  isJson,
+  isPlainObject,
+  redactApiSourceForDisplay,
+  redactUrl,
+  yamlStringToJson,
+} from "../helpers";
 
 /**
  * Diagnostic health check for OpenAPI Sync project setup.
@@ -143,7 +150,12 @@ export const runDoctor = async (options?: {
         let specData: any;
         if (apiUrl.startsWith("http://") || apiUrl.startsWith("https://")) {
           const authConfig = buildAuthConfig(specAuth);
-          const res = await axios.get(apiUrl, { timeout: 10000, ...authConfig });
+          const res = await axios.get(apiUrl, {
+            timeout: 10000,
+            maxContentLength: 50 * 1024 * 1024,
+            maxBodyLength: 50 * 1024 * 1024,
+            ...authConfig,
+          });
           specData = res.data;
         } else {
           const localPath = path.isAbsolute(apiUrl) ? apiUrl : path.join(cwd, apiUrl);
@@ -151,12 +163,18 @@ export const runDoctor = async (options?: {
             throw new Error(`Local file not found: ${localPath}`);
           }
           specData = fs.readFileSync(localPath, "utf-8");
-          if (typeof specData === "string" && (specData.trim().startsWith("{") || specData.trim().startsWith("["))) {
-            specData = JSON.parse(specData);
-          }
         }
 
-        const parsed: any = await SwaggerParser.parse(specData);
+        const normalized = isJson(specData) ? specData : yamlStringToJson(specData);
+        if (!isPlainObject(normalized)) {
+          throw new Error(
+            typeof specData === "string" && /^\s*<(?:!doctype|html)/i.test(specData)
+              ? "Received HTML instead of a valid JSON/YAML OpenAPI specification."
+              : "Spec content did not parse into a valid JSON or YAML OpenAPI object."
+          );
+        }
+
+        const parsed: any = await SwaggerParser.parse(normalized as any);
         const opCount = countSpecOperations(parsed);
 
         const verification = verifySpecPinAndLock({
@@ -182,7 +200,7 @@ export const runDoctor = async (options?: {
           message: `Reachable and valid (${opCount} operations found${verification.specVersion ? `, v${verification.specVersion}` : ""}).`,
           details: {
             apiName,
-            source: apiSource,
+            source: redactApiSourceForDisplay(apiSource),
             operationCount: opCount,
             specVersion: verification.specVersion,
             sha256: verification.sha256,
@@ -205,7 +223,7 @@ export const runDoctor = async (options?: {
           message: `Spec error: ${cleanErrorMsg}`,
           details: {
             apiName,
-            source: apiSource,
+            source: redactApiSourceForDisplay(apiSource),
             error: cleanErrorMsg,
             ...(isPinErr && {
               code: err.code,
@@ -235,7 +253,7 @@ export const runDoctor = async (options?: {
           );
         } else {
           recommendations.push(
-            `Verify network access or schema validity for ${apiName} at ${typeof apiSource === "string" ? apiSource : (apiSource as any)?.url}.`
+            `Verify network access or schema validity for ${apiName} at ${redactUrl(extractApiUrl(apiSource))}.`
           );
         }
       }
@@ -330,19 +348,33 @@ export const runDoctor = async (options?: {
     details: { cachePath, exists: cacheExists, sizeBytes: cacheSize },
   });
 
-  // 5. Output Directory Check
+  // 5. Output Directory Check (read-only: never create missing dirs during diagnostics)
   const outputDir = path.join(cwd, loadedConfig?.folder ?? "");
   try {
-    if (!fs.existsSync(outputDir)) {
-      fs.mkdirSync(outputDir, { recursive: true });
+    const dirExists = fs.existsSync(outputDir);
+    if (dirExists) {
+      fs.accessSync(outputDir, fs.constants.W_OK);
+    } else {
+      let ancestor = path.dirname(path.resolve(outputDir));
+      while (ancestor && !fs.existsSync(ancestor)) {
+        const parent = path.dirname(ancestor);
+        if (parent === ancestor) break;
+        ancestor = parent;
+      }
+      if (!ancestor || !fs.existsSync(ancestor)) {
+        throw new Error(`No writable parent directory found for ${outputDir}`);
+      }
+      fs.accessSync(ancestor, fs.constants.W_OK);
     }
-    fs.accessSync(outputDir, fs.constants.W_OK);
+    const displayOutputDir = path.relative(cwd, outputDir) || outputDir;
     checks.push({
       id: "output-directory",
       name: "Output Directory",
       status: "pass",
-      message: `Output directory writable: ${path.relative(cwd, outputDir) || outputDir}`,
-      details: { outputDir },
+      message: dirExists
+        ? `Output directory writable: ${displayOutputDir}`
+        : `Output directory writable (not created yet): ${displayOutputDir}`,
+      details: { outputDir, exists: dirExists },
     });
   } catch (err: any) {
     checks.push({

@@ -3,10 +3,23 @@ import path from "path";
 import {
 	capitalize,
 	escapeJsDoc,
+	escapeJsTemplateLiteral,
+	escapePythonDocstring,
 	getEndpointDetails,
 	isJson,
+	isPlainObject,
+	isValidJsIdentifier,
 	JSONStringify,
+	redactUrl,
 	renderTypeRefMD,
+	sanitizeTsIdentifier,
+	serializeJsLiteral,
+	serializeJsString,
+	serializePythonString,
+	validateApiName,
+	validateCustomFolderPath,
+	validateFolderSegment,
+	assertPathWithinBase,
 	yamlStringToJson,
 	mergeCustomCode,
 	sanitizePythonIdentifier,
@@ -25,7 +38,7 @@ import {
 	IOpenApSchemaSpec,
 } from "../types";
 import { buildAuthConfig, extractApiUrl, extractApiAuth } from "./spec-auth";
-import { SpecFetchError } from "../errors";
+import { ConfigValidationError, SpecFetchError } from "../errors";
 import {
 	loadVerifiedSnapshotSpec,
 	recordSpecLockAndSnapshot,
@@ -36,7 +49,6 @@ import {
 	resolveSyncExecutionPlan,
 } from "./state-machine";
 import isEqual from "lodash.isequal";
-import lodashget from "lodash.get";
 import axios, { Method } from "axios";
 import axiosRetry from "axios-retry";
 import SwaggerParser from "@apidevtools/swagger-parser";
@@ -79,32 +91,90 @@ const formatTypeJsDoc = (description: string): string => {
 	);
 };
 
-const resolveParameterSpec = (spec: IOpenApiSpec, param: any): any => {
+const parseJsonPointerParts = (ref: string): string[] => {
+	if (!ref.startsWith("#/")) return [];
+	return ref
+		.slice(2)
+		.split("/")
+		.map((part) => {
+			const unescaped = part.replace(/~1/g, "/").replace(/~0/g, "~");
+			if (!unescaped.includes("%")) return unescaped;
+			try {
+				return decodeURIComponent(unescaped);
+			} catch {
+				return unescaped;
+			}
+		});
+};
+
+const resolveLocalJsonPointer = (doc: any, ref: string): any => {
+	if (!doc || typeof doc !== "object" || typeof ref !== "string" || !ref.startsWith("#/")) {
+		return undefined;
+	}
+	const parts = parseJsonPointerParts(ref);
+	let cur: any = doc;
+	for (const part of parts) {
+		if (part === "__proto__" || part === "constructor" || part === "prototype") {
+			return undefined;
+		}
+		if (cur && typeof cur === "object" && Object.prototype.hasOwnProperty.call(cur, part)) {
+			cur = cur[part];
+		} else {
+			return undefined;
+		}
+	}
+	return cur;
+};
+
+const compileConfigRegex = (
+	pattern: string,
+	flags: string | undefined,
+	field: string,
+): RegExp => {
+	try {
+		return new RegExp(pattern, flags);
+	} catch (err: any) {
+		throw new ConfigValidationError(
+			field,
+			`Invalid regular expression "${pattern}": ${err?.message || String(err)}`,
+		);
+	}
+};
+
+const resolveParameterSpec = (
+	spec: IOpenApiSpec,
+	param: any,
+	visited: Set<string> = new Set(),
+): any => {
 	if (!param) return param;
 	if (param.$ref && typeof param.$ref === "string") {
 		if (param.$ref.startsWith("#/")) {
-			const refParts = param.$ref.split("/");
-			refParts.shift();
-			const refPath = refParts.join(".");
-			const resolved = lodashget(spec, refPath);
+			if (visited.has(param.$ref)) return param;
+			const resolved = resolveLocalJsonPointer(spec, param.$ref);
 			if (resolved) {
-				return resolveParameterSpec(spec, resolved);
+				const nextVisited = new Set(visited);
+				nextVisited.add(param.$ref);
+				return resolveParameterSpec(spec, resolved, nextVisited);
 			}
 		}
 	}
 	return param;
 };
 
-const resolveSchemaSpec = (spec: IOpenApiSpec, schema: any): any => {
+const resolveSchemaSpec = (
+	spec: IOpenApiSpec,
+	schema: any,
+	visited: Set<string> = new Set(),
+): any => {
 	if (!schema) return schema;
 	if (schema.$ref && typeof schema.$ref === "string") {
 		if (schema.$ref.startsWith("#/")) {
-			const refParts = schema.$ref.split("/");
-			refParts.shift();
-			const refPath = refParts.join(".");
-			const resolved = lodashget(spec, refPath);
+			if (visited.has(schema.$ref)) return schema;
+			const resolved = resolveLocalJsonPointer(spec, schema.$ref);
 			if (resolved) {
-				return resolveSchemaSpec(spec, resolved);
+				const nextVisited = new Set(visited);
+				nextVisited.add(schema.$ref);
+				return resolveSchemaSpec(spec, resolved, nextVisited);
 			}
 		}
 	}
@@ -114,19 +184,22 @@ const resolveSchemaSpec = (spec: IOpenApiSpec, schema: any): any => {
 // Create an Axios instance
 const apiClient = axios.create({
 	timeout: 60000, // Timeout after 1min
+	maxContentLength: 50 * 1024 * 1024,
+	maxBodyLength: 50 * 1024 * 1024,
 });
 
 // Configure axios-retry
 axiosRetry(apiClient, {
-	retries: 20, // Number of retry attempts
+	retries: 5, // Bounded retry attempts for transient network errors
 	retryCondition: (error) => {
 		// Retry on network error
 		return (
-			error.code === "ECONNABORTED" || error.message.includes("Network Error")
+			error.code === "ECONNABORTED" ||
+			(typeof error.message === "string" && error.message.includes("Network Error"))
 		);
 	},
 	retryDelay: (retryCount) => {
-		return retryCount * 1000; // Exponential back-off: 1s, 2s, 3s, etc.
+		return retryCount * 1000; // Linear back-off: 1s, 2s, 3s, etc.
 	},
 });
 
@@ -259,6 +332,7 @@ const processOpenapiSync = async (
 	writeFiles = true,
 	syncOptions?: { frozen?: boolean; useSnapshot?: boolean },
 ) => {
+	const safeApiName = validateApiName(apiName);
 	const rootUsingCwd = process.cwd();
 	const plan = resolveSyncExecutionPlan({
 		frozen: syncOptions?.frozen,
@@ -306,7 +380,8 @@ const processOpenapiSync = async (
 					["production", "prod", "test", "staging"].includes(process.env.NODE_ENV)
 				)
 			) {
-				log.error(`Failed to load OpenAPI spec for ${apiName}:`, error);
+				const errMsg = error instanceof Error ? error.message : String(error);
+				log.error(`Failed to load OpenAPI spec for ${apiName}: ${errMsg}`);
 			}
 			if (error instanceof SpecFetchError) {
 				throw error;
@@ -326,11 +401,18 @@ const processOpenapiSync = async (
 		}
 
 		const source = isJson(specData) ? specData : yamlStringToJson(specData);
+		if (!isPlainObject(source)) {
+			const hint =
+				typeof specData === "string" && /^\s*<(?:!doctype|html)/i.test(specData)
+					? "Received HTML instead of a valid JSON/YAML OpenAPI specification."
+					: "Spec content did not parse into a valid JSON or YAML OpenAPI object.";
+			throw new Error(`Failed to parse OpenAPI spec for ${apiName}: ${hint}`);
+		}
 
 		// Parse the OpenAPI spec using swagger-parser with lenient parsing
 		try {
 			// Use lenient parsing by default (similar to redocly behavior)
-			spec = (await SwaggerParser.parse(source)) as IOpenApiSpec;
+			spec = (await SwaggerParser.parse(source as any)) as IOpenApiSpec;
 		} catch (parseError) {
 			const parseErrorMessage =
 				parseError instanceof Error ? parseError.message : String(parseError);
@@ -350,7 +432,12 @@ const processOpenapiSync = async (
 
 	const writtenFiles: string[] = [];
 
-	const folderPath = path.join(config?.folder || "", apiName);
+	const folderPath = path.join(config?.folder || "", safeApiName);
+	assertPathWithinBase(
+		path.resolve(rootUsingCwd, config?.folder || ""),
+		path.resolve(rootUsingCwd, folderPath),
+		"API output directory",
+	);
 	const isPython = config?.language === "python";
 	const ext = isPython ? "py" : "ts";
 	const isFolderSplit = Boolean(
@@ -367,7 +454,7 @@ const processOpenapiSync = async (
 			validation: string;
 			endpointDescriptors?: SharedPathEndpointDescriptor[];
 		}
-	> = {};
+	> = Object.create(null);
 
 	// Helper function to determine folder name for an endpoint
 	const getFolderName = (endpointData: {
@@ -384,7 +471,7 @@ const processOpenapiSync = async (
 		if (config?.folderSplit?.customFolder) {
 			const customFolder = config.folderSplit.customFolder(endpointData);
 			// console.log("customFolder", customFolder);
-			if (customFolder) return customFolder;
+			if (customFolder) return validateCustomFolderPath(customFolder);
 		}
 
 		// Use tag-based splitting if enabled
@@ -393,7 +480,7 @@ const processOpenapiSync = async (
 			endpointData.tags &&
 			endpointData.tags.length > 0
 		) {
-			return endpointData.tags[0].toLowerCase().replace(/\s+/g, "-");
+			return validateFolderSegment(endpointData.tags[0], "tag");
 		}
 
 		// Default folder
@@ -449,15 +536,18 @@ const processOpenapiSync = async (
 			useComponentName?: boolean;
 		},
 		indentLevel: number = 0,
+		visitedRefs: Set<string> = new Set(),
 	) => {
 		let overrideName = "";
 		let componentName = "";
 		let type = "";
+		if (indentLevel > 25) {
+			return "any";
+		}
 		if (schema) {
 			if (schema.$ref) {
 				if (schema.$ref[0] === "#") {
-					let pathToComponentParts = (schema.$ref || "").split("/");
-					pathToComponentParts.shift(); // Remove the "#"
+					let pathToComponentParts = parseJsonPointerParts(schema.$ref || "");
 
 					// Handle both Swagger 2.0 (#/definitions/) and OpenAPI 3.x (#/components/schemas/)
 					// For Swagger 2.0: ["definitions", "Pet"]
@@ -471,24 +561,25 @@ const processOpenapiSync = async (
 					const topLevelDepth = isSwagger2 ? 2 : 3;
 					const isDeepRef = pathToComponentParts.length > topLevelDepth;
 
-					const partsClone = [...pathToComponentParts];
-					partsClone.pop();
-
-					const pathToComponent = pathToComponentParts;
-					const component = lodashget(
+					const component = resolveLocalJsonPointer(
 						apiDoc,
-						pathToComponent,
-						null,
+						schema.$ref,
 					) as IOpenApSchemaSpec;
 
 					if (component) {
 						if (isDeepRef) {
-							// Deep pointer (e.g. into /properties/…): inline the resolved schema
-							// instead of emitting a named reference that was never declared.
-							type += parseSchemaToType(apiDoc, component, "", isRequired, {
-								...options,
-								useComponentName: false,
-							}, indentLevel);
+							if (visitedRefs.has(schema.$ref)) {
+								type += "any";
+							} else {
+								const nextVisited = new Set(visitedRefs);
+								nextVisited.add(schema.$ref);
+								// Deep pointer (e.g. into /properties/…): inline the resolved schema
+								// instead of emitting a named reference that was never declared.
+								type += parseSchemaToType(apiDoc, component, "", isRequired, {
+									...options,
+									useComponentName: false,
+								}, indentLevel, nextVisited);
+							}
 						} else {
 							if ((component as any)?.name) {
 								overrideName = (component as any).name;
@@ -502,11 +593,16 @@ const processOpenapiSync = async (
 								name = nameParts
 									.map((part, i) => {
 										if (i === 0) {
-											return part;
+											return sanitizeTsIdentifier(
+												part,
+												`${typePrefix || "I"}Schema`,
+											);
 										}
-										return `["${part}"]`;
+										return `[${serializeJsString(part)}]`;
 									})
 									.join("");
+							} else {
+								name = sanitizeTsIdentifier(name, `${typePrefix || "I"}Schema`);
 							}
 							// Reference component via import instead of parsing
 							type += `${options?.noSharedImport ? "" : "Shared."}${name}`;
@@ -522,7 +618,7 @@ const processOpenapiSync = async (
 						parseSchemaToType(apiDoc, v, "", isRequired, {
 							...options,
 							useComponentName: false,
-						}),
+						}, indentLevel + 1, visitedRefs),
 					)
 					.filter((v) => !!v)
 					.join("|")})`;
@@ -532,7 +628,7 @@ const processOpenapiSync = async (
 						parseSchemaToType(apiDoc, v, "", isRequired, {
 							...options,
 							useComponentName: false,
-						}),
+						}, indentLevel + 1, visitedRefs),
 					)
 					.filter((v) => !!v)
 					.join("|")})`;
@@ -542,7 +638,7 @@ const processOpenapiSync = async (
 						parseSchemaToType(apiDoc, v, "", isRequired, {
 							...options,
 							useComponentName: false,
-						}),
+						}, indentLevel + 1, visitedRefs),
 					)
 					.filter((v) => !!v)
 					.join("&")})`;
@@ -550,7 +646,7 @@ const processOpenapiSync = async (
 				type += `${parseSchemaToType(apiDoc, schema.items, "", false, {
 					...options,
 					useComponentName: false,
-				})}[]`;
+				}, indentLevel + 1, visitedRefs)}[]`;
 			} else if (schema.properties) {
 				//parse object key one at a time
 				const objKeys = Object.keys(schema.properties);
@@ -575,6 +671,7 @@ const processOpenapiSync = async (
 							requiredKeys.includes(key),
 							options,
 							indentLevel + 1,
+							visitedRefs,
 						)}`;
 				});
 				if (typeCnt.length > 0) {
@@ -590,8 +687,8 @@ const processOpenapiSync = async (
 				// Separate null from other enum values
 				const nonNullValues = schema.enum
 					.filter((v) => v !== null)
-					.map((v) => JSON.stringify(v))
-					.filter((v) => v !== undefined);
+					.map((v) => serializeJsLiteral(v))
+					.filter((v): v is string => v !== undefined);
 
 				const needsParens =
 					nonNullValues.length > 1 ||
@@ -666,9 +763,11 @@ const processOpenapiSync = async (
 							}
 						}
 					} else if (Array.isArray(_type)) {
-						const arrType = _type.map((v) => handleType(v));
-						arrType.filter((v) => v !== "");
+						const arrType = _type
+							.map((v) => handleType(v))
+							.filter((v) => v !== "");
 						if (arrType.length > 1) typeCnt += "(" + arrType.join("|") + ")";
+						else typeCnt += arrType[0] || "any";
 					} else {
 						typeCnt += "any";
 					}
@@ -689,7 +788,9 @@ const processOpenapiSync = async (
 			_name = componentName;
 		}
 
-		let typeName = _name ? `\t"${_name}"${isRequired ? "" : "?"}: ` : "";
+		let typeName = _name
+			? `\t${serializeJsString(_name)}${isRequired ? "" : "?"}: `
+			: "";
 
 		// @ts-ignore Check if null is already in the enum (to avoid adding it twice)
 		const hasNullInEnum = schema?.enum && schema.enum.includes(null);
@@ -709,15 +810,18 @@ const processOpenapiSync = async (
 			useComponentName?: boolean;
 		},
 		indentLevel: number = 0,
+		visitedRefs: Set<string> = new Set(),
 	): string => {
 		let overrideName = "";
 		let componentName = "";
 		let type = "";
+		if (indentLevel > 25) {
+			return "Any";
+		}
 		if (schema) {
 			if (schema.$ref) {
 				if (schema.$ref[0] === "#") {
-					let pathToComponentParts = (schema.$ref || "").split("/");
-					pathToComponentParts.shift();
+					let pathToComponentParts = parseJsonPointerParts(schema.$ref || "");
 
 					const isSwagger2 = pathToComponentParts[0] === "definitions";
 
@@ -725,24 +829,25 @@ const processOpenapiSync = async (
 					const topLevelDepth = isSwagger2 ? 2 : 3;
 					const isDeepRef = pathToComponentParts.length > topLevelDepth;
 
-					const partsClone = [...pathToComponentParts];
-					partsClone.pop();
-
-					const pathToComponent = pathToComponentParts;
-					const component = lodashget(
+					const component = resolveLocalJsonPointer(
 						apiDoc,
-						pathToComponent,
-						null,
+						schema.$ref,
 					) as IOpenApSchemaSpec;
 
 					if (component) {
 						if (isDeepRef) {
-							// Deep pointer: inline the resolved schema to avoid emitting an
-							// undeclared named reference (e.g. IKpis that was never defined).
-							type += parseSchemaToPythonType(apiDoc, component, "", isRequired, {
-								...options,
-								useComponentName: false,
-							}, indentLevel);
+							if (visitedRefs.has(schema.$ref)) {
+								type += "Any";
+							} else {
+								const nextVisited = new Set(visitedRefs);
+								nextVisited.add(schema.$ref);
+								// Deep pointer: inline the resolved schema to avoid emitting an
+								// undeclared named reference (e.g. IKpis that was never defined).
+								type += parseSchemaToPythonType(apiDoc, component, "", isRequired, {
+									...options,
+									useComponentName: false,
+								}, indentLevel, nextVisited);
+							}
 						} else {
 							if ((component as any)?.name) {
 								overrideName = (component as any).name;
@@ -765,7 +870,7 @@ const processOpenapiSync = async (
 						parseSchemaToPythonType(apiDoc, v, "", isRequired, {
 							...options,
 							useComponentName: false,
-						}),
+						}, indentLevel + 1, visitedRefs),
 					)
 					.filter((v) => !!v)
 					.join(", ")}]`;
@@ -775,14 +880,14 @@ const processOpenapiSync = async (
 						parseSchemaToPythonType(apiDoc, v, "", isRequired, {
 							...options,
 							useComponentName: false,
-						}),
+						}, indentLevel + 1, visitedRefs),
 					)
 					.filter((v) => !!v)
 					.join(", ")}]`;
 			} else if (schema.allOf) {
 				type += `Dict[str, Any]`;
 			} else if (schema.items) {
-				type += `List[${parseSchemaToPythonType(apiDoc, schema.items, "", false, { ...options, useComponentName: false })}]`;
+				type += `List[${parseSchemaToPythonType(apiDoc, schema.items, "", false, { ...options, useComponentName: false }, indentLevel + 1, visitedRefs)}]`;
 			} else if (schema.properties) {
 				const objKeys = Object.keys(schema.properties);
 				const requiredKeys = schema.required || [];
@@ -795,6 +900,7 @@ const processOpenapiSync = async (
 						requiredKeys.includes(key),
 						options,
 						indentLevel + 1,
+						visitedRefs,
 					);
 				});
 				if (typeCnt.length > 0) {
@@ -807,11 +913,17 @@ const processOpenapiSync = async (
 					type += "Dict[str, Any]";
 				}
 			} else if (schema.enum && schema.enum.length > 0) {
-				const nonNullValues = schema.enum
+				const literalValues = schema.enum
 					.filter((v) => v !== null)
-					.map((v) => JSON.stringify(v));
-				if (nonNullValues.length > 0)
-					type += `Literal[${nonNullValues.join(", ")}]`;
+					.map((v) => {
+						if (typeof v === "string") return serializePythonString(v);
+						if (typeof v === "boolean") return v ? "True" : "False";
+						if (typeof v === "number" && Number.isFinite(v)) return String(v);
+						return null;
+					})
+					.filter((v): v is string => v !== null);
+				if (literalValues.length > 0)
+					type += `Literal[${literalValues.join(", ")}]`;
 				else type += `Any`;
 			} else if (schema.type) {
 				const handleType = (_type: typeof schema.type) => {
@@ -850,6 +962,10 @@ const processOpenapiSync = async (
 		let typeName = "";
 		if (_name) {
 			let validName = _name.replace(/[^a-zA-Z0-9_]/g, "_");
+			if (/^[0-9]/.test(validName)) {
+				validName = `_${validName}`;
+			}
+			validName = validName || "_field";
 			typeName = `    ${validName}: `;
 		}
 
@@ -972,84 +1088,83 @@ const processOpenapiSync = async (
 		const classDesc = (schema.description || "").trim();
 		const attrs = Object.entries(schema.properties || {})
 			.map(([name, prop]) => ({
-				name,
+				name: name.replace(/[\r\n]+/g, " "),
 				desc: (prop?.description || "").trim(),
 			}))
 			.filter((item) => item.desc.length > 0);
 
 		if (!classDesc && attrs.length === 0) return "";
 
-		const lines: string[] = ['    """'];
+		const bodyLines: string[] = [];
 
 		if (classDesc) {
-			wrapPythonDocText(classDesc).forEach((line) => lines.push(`    ${line}`));
+			wrapPythonDocText(classDesc).forEach((line) => bodyLines.push(`    ${line}`));
 		}
 
 		if (attrs.length > 0) {
-			if (classDesc) lines.push("");
-			lines.push("    Attributes:");
+			if (classDesc) bodyLines.push("");
+			bodyLines.push("    Attributes:");
 			attrs.forEach((attr) => {
 				const wrapped = wrapPythonDocText(attr.desc);
 				if (!wrapped.length) return;
-				lines.push(`        ${attr.name}: ${wrapped[0]}`);
-				wrapped.slice(1).forEach((extra) => lines.push(`            ${extra}`));
+				bodyLines.push(`        ${attr.name}: ${wrapped[0]}`);
+				wrapped.slice(1).forEach((extra) => bodyLines.push(`            ${extra}`));
 			});
 		}
 
-		lines.push('    """');
-		return `${lines.join("\n")}\n`;
+		const safeBody = escapePythonDocstring(bodyLines.join("\n"));
+		return `    """\n${safeBody}\n    """\n`;
 	};
 
 	const getSchemaExamples = (
 		apiDoc: IOpenApiSpec,
 		schema: IOpenApSchemaSpec,
+		visitedRefs: Set<string> = new Set(),
+		depth: number = 0,
 	) => {
-		let overrideName = "";
-		let componentName = "";
 		let type = "";
+		if (depth > 12) {
+			return "{}";
+		}
 		if (schema) {
 			if (schema.$ref) {
 				if (schema.$ref[0] === "#") {
-					let pathToComponentParts = (schema.$ref || "").split("/");
-					pathToComponentParts.shift();
-
-					const pathToComponent = pathToComponentParts;
-					const component = lodashget(
+					if (visitedRefs.has(schema.$ref)) {
+						return "{}";
+					}
+					const component = resolveLocalJsonPointer(
 						apiDoc,
-						pathToComponent,
-						null,
+						schema.$ref,
 					) as IOpenApSchemaSpec;
 
 					if (component) {
-						if ((component as any)?.name) {
-							overrideName = (component as any).name;
-						}
-						componentName =
-							pathToComponentParts[pathToComponentParts.length - 1];
-
-						type += getSchemaExamples(apiDoc, component);
+						const nextVisited = new Set(visitedRefs);
+						nextVisited.add(schema.$ref);
+						type += getSchemaExamples(apiDoc, component, nextVisited, depth + 1);
 					}
 				} else {
 					type += "";
 					//TODO $ref is a uri - use axios to fetch doc
 				}
 			} else if (schema.anyOf) {
-				type += getSchemaExamples(apiDoc, schema.anyOf[0]);
+				type += getSchemaExamples(apiDoc, schema.anyOf[0], visitedRefs, depth + 1);
 			} else if (schema.oneOf) {
-				type += getSchemaExamples(apiDoc, schema.oneOf[0]);
+				type += getSchemaExamples(apiDoc, schema.oneOf[0], visitedRefs, depth + 1);
 			} else if (schema.allOf) {
 				type += `{${schema.allOf
-					.map((v) => `...(${getSchemaExamples(apiDoc, v)})`)
+					.map((v) => `...(${getSchemaExamples(apiDoc, v, visitedRefs, depth + 1)})`)
 					.join(",")}}`;
 			} else if (schema.items) {
-				type += `[${getSchemaExamples(apiDoc, schema.items)}]`;
+				type += `[${getSchemaExamples(apiDoc, schema.items, visitedRefs, depth + 1)}]`;
 			} else if (schema.properties) {
 				//parse object key one at a time
 				const objKeys = Object.keys(schema.properties);
 				const arr = objKeys.map((key) => {
-					return `        "${key}": ${getSchemaExamples(
+					return `        ${serializeJsString(key)}: ${getSchemaExamples(
 						apiDoc,
 						schema.properties?.[key] as IOpenApSchemaSpec,
+						visitedRefs,
+						depth + 1,
 					)}`;
 				});
 				let typeCnt = arr.join(",\n");
@@ -1094,9 +1209,11 @@ const processOpenapiSync = async (
 								typeCnt += "{}";
 							}
 						} else if (Array.isArray(_type)) {
-							const arrType = _type.map((v) => handleType(v));
-							arrType.filter((v) => v !== "");
+							const arrType = _type
+								.map((v) => handleType(v))
+								.filter((v) => v !== "");
 							if (arrType.length > 1) typeCnt += arrType.join("|");
+							else typeCnt += arrType[0] || "any";
 						} else {
 							typeCnt += "any";
 						}
@@ -1117,12 +1234,12 @@ const processOpenapiSync = async (
 	};
 
 	// compare new spec with old spec in live mode only (frozen/snapshot never touch cache.json)
+	// Note: cache persistence (setState) happens after successful generation/writes at the end.
 	if (plan.usePersistentStateCache) {
 		const prevSpec = getState(apiName);
 		if (isEqual(prevSpec, spec)) {
 			return { success: true, filesWritten: [], warnings: [] };
 		}
-		setState(apiName, spec);
 	}
 
 	let endpointsFileContent = "";
@@ -1136,8 +1253,8 @@ const processOpenapiSync = async (
 		schemas: Record<string, IOpenApiMediaTypeSpec>,
 		sourceType: "components" | "definitions",
 	) => {
-		const componentInterfaces: Record<string, string> = {};
-		const componentSchema: Record<string, string> = {};
+		const componentInterfaces: Record<string, string> = Object.create(null);
+		const componentSchema: Record<string, string> = Object.create(null);
 
 		const contentKeys = Object.keys(schemas);
 
@@ -1169,9 +1286,9 @@ const processOpenapiSync = async (
 					const part = parts[i];
 					if (i < parts.length - 1) {
 						// If it's not the last part, create a nested object if it doesn't exist
-						if (!(part in currentLevel)) {
-							currentLevel[part] = {};
-							currentSchemaLevel[part] = {};
+						if (!Object.prototype.hasOwnProperty.call(currentLevel, part)) {
+							currentLevel[part] = Object.create(null);
+							currentSchemaLevel[part] = Object.create(null);
 						}
 						currentLevel = currentLevel[part];
 						currentSchemaLevel = currentSchemaLevel[part];
@@ -1189,6 +1306,8 @@ const processOpenapiSync = async (
 			let name = getSharedComponentName(key);
 			if (isPython) {
 				name = sanitizePythonIdentifier(name);
+			} else {
+				name = sanitizeTsIdentifier(name, `${typePrefix || "I"}Schema`);
 			}
 			const cnt = componentInterfaces[key];
 			const schemaEntry = (schemas as Record<string, any>)[key];
@@ -1301,36 +1420,81 @@ const processOpenapiSync = async (
 		return typeCnt;
 	};
 
+	const isFiniteNumber = (v: unknown): v is number =>
+		typeof v === "number" && Number.isFinite(v);
+
+	const buildZodEnumExpression = (
+		enumValuesList: any[],
+		hasNull: boolean,
+	): string => {
+		if (enumValuesList.length === 0) {
+			return hasNull ? "z.null()" : "z.any()";
+		}
+		const allStrings = enumValuesList.every((v) => typeof v === "string");
+		if (allStrings) {
+			const serialized = enumValuesList
+				.map((v) => serializeJsLiteral(v))
+				.filter((v): v is string => v !== undefined)
+				.join(", ");
+			let result = `z.enum([${serialized}])`;
+			if (hasNull) result += ".nullable()";
+			return result;
+		}
+		const literals = enumValuesList
+			.map((v) => serializeJsLiteral(v))
+			.filter((v): v is string => v !== undefined)
+			.map((v) => `z.literal(${v})`);
+		if (literals.length === 0) {
+			return hasNull ? "z.null()" : "z.any()";
+		}
+		let result =
+			literals.length === 1
+				? literals[0]
+				: `z.union([${literals.join(", ")}])`;
+		if (hasNull) result += ".nullable()";
+		return result;
+	};
+
 	// Helper function to convert OpenAPI schema to validation schema
 	const convertToValidationSchema = (
 		schema: IOpenApSchemaSpec,
 		library: "zod" | "yup" | "joi",
 		depth: number = 0,
+		visitedRefs: Set<string> = new Set(),
 	): string => {
-		if (!schema) {
-			return library === "joi"
+		const fallbackAny =
+			library === "joi"
 				? "Joi.any()"
 				: library === "yup"
 					? "yup.mixed()"
 					: "z.any()";
+
+		if (!schema || depth > 20) {
+			return fallbackAny;
 		}
 
-		// Handle $ref - resolve and inline
+		// Handle $ref - resolve and inline (with cycle guard)
 		if (schema.$ref) {
 			if (schema.$ref[0] === "#") {
-				const pathToComponentParts = schema.$ref.split("/");
-				pathToComponentParts.shift();
-				const refPath = pathToComponentParts.join(".");
-				const referencedSchema = lodashget(spec, refPath) as IOpenApSchemaSpec;
+				if (visitedRefs.has(schema.$ref)) {
+					return fallbackAny;
+				}
+				const referencedSchema = resolveLocalJsonPointer(
+					spec,
+					schema.$ref,
+				) as IOpenApSchemaSpec;
 				if (referencedSchema) {
-					return convertToValidationSchema(referencedSchema, library, depth);
+					const nextVisited = new Set(visitedRefs);
+					nextVisited.add(schema.$ref);
+					return convertToValidationSchema(
+						referencedSchema,
+						library,
+						depth + 1,
+						nextVisited,
+					);
 				}
 			}
-			return library === "joi"
-				? "Joi.any()"
-				: library === "yup"
-					? "yup.mixed()"
-					: "z.any()";
+			return fallbackAny;
 		}
 
 		// Handle anyOf/oneOf
@@ -1362,12 +1526,11 @@ const processOpenapiSync = async (
 				// Generate enum schema with proper nullable handling
 				if (allEnumValues.length > 0) {
 					const enumValues = allEnumValues
-						.map((v) => JSON.stringify(v))
+						.map((v) => serializeJsLiteral(v))
+						.filter((v): v is string => v !== undefined)
 						.join(", ");
 					if (library === "zod") {
-						let result = `z.enum([${enumValues}])`;
-						if (hasNull) result += ".nullable()";
-						return result;
+						return buildZodEnumExpression(allEnumValues, hasNull);
 					} else if (library === "yup") {
 						let result = `yup.mixed().oneOf([${enumValues}])`;
 						if (hasNull) result += ".nullable()";
@@ -1394,7 +1557,7 @@ const processOpenapiSync = async (
 			// Default union handling for non-enum cases
 			if (library === "zod") {
 				const unionSchemasw = schemas.map((s) =>
-					convertToValidationSchema(s, library, depth + 1),
+					convertToValidationSchema(s, library, depth + 1, visitedRefs),
 				);
 				// console.log("zod enum 2", { schemas, library, unionSchemasw });
 
@@ -1402,7 +1565,7 @@ const processOpenapiSync = async (
 				return `z.union([${unionSchemas}])`;
 			} else if (library === "yup") {
 				const unionSchemasw = schemas.map((s) =>
-					convertToValidationSchema(s, library, depth + 1),
+					convertToValidationSchema(s, library, depth + 1, visitedRefs),
 				);
 				// console.log("zod enum 2", { schemas, library, unionSchemasw });
 
@@ -1410,7 +1573,7 @@ const processOpenapiSync = async (
 				return `yup.mixed().oneOf([${unionSchemas}])`;
 			} else {
 				const alternatives = schemas
-					.map((s) => convertToValidationSchema(s, library, depth + 1))
+					.map((s) => convertToValidationSchema(s, library, depth + 1, visitedRefs))
 					.join(", ");
 				return `Joi.alternatives().try(${alternatives})`;
 			}
@@ -1418,9 +1581,12 @@ const processOpenapiSync = async (
 
 		// Handle allOf
 		if (schema.allOf) {
+			if (!Array.isArray(schema.allOf) || schema.allOf.length === 0) {
+				return fallbackAny;
+			}
 			if (library === "zod") {
 				const intersections = schema.allOf.map((s) =>
-					convertToValidationSchema(s, library, depth + 1),
+					convertToValidationSchema(s, library, depth + 1, visitedRefs),
 				);
 				let result = intersections[0];
 				for (let i = 1; i < intersections.length; i++) {
@@ -1428,7 +1594,12 @@ const processOpenapiSync = async (
 				}
 				return result;
 			} else {
-				return convertToValidationSchema(schema.allOf[0], library, depth + 1);
+				return convertToValidationSchema(
+					schema.allOf[0],
+					library,
+					depth + 1,
+					visitedRefs,
+				);
 			}
 		}
 
@@ -1438,26 +1609,27 @@ const processOpenapiSync = async (
 				schema.items,
 				library,
 				depth + 1,
+				visitedRefs,
 			);
 			if (library === "zod") {
 				let arraySchema = `z.array(${itemSchema})`;
-				if (schema.minItems !== undefined)
+				if (isFiniteNumber(schema.minItems))
 					arraySchema += `.min(${schema.minItems})`;
-				if (schema.maxItems !== undefined)
+				if (isFiniteNumber(schema.maxItems))
 					arraySchema += `.max(${schema.maxItems})`;
 				return arraySchema;
 			} else if (library === "yup") {
 				let arraySchema = `yup.array().of(${itemSchema})`;
-				if (schema.minItems !== undefined)
+				if (isFiniteNumber(schema.minItems))
 					arraySchema += `.min(${schema.minItems})`;
-				if (schema.maxItems !== undefined)
+				if (isFiniteNumber(schema.maxItems))
 					arraySchema += `.max(${schema.maxItems})`;
 				return arraySchema;
 			} else {
 				let arraySchema = `Joi.array().items(${itemSchema})`;
-				if (schema.minItems !== undefined)
+				if (isFiniteNumber(schema.minItems))
 					arraySchema += `.min(${schema.minItems})`;
-				if (schema.maxItems !== undefined)
+				if (isFiniteNumber(schema.maxItems))
 					arraySchema += `.max(${schema.maxItems})`;
 				return arraySchema;
 			}
@@ -1470,9 +1642,15 @@ const processOpenapiSync = async (
 			const properties = Object.entries(schema.properties)
 				.map(([key, prop]) => {
 					const isRequired = requiredKeys.includes(key);
-					let propSchema = convertToValidationSchema(prop, library, depth + 1);
+					let propSchema = convertToValidationSchema(
+						prop,
+						library,
+						depth + 1,
+						visitedRefs,
+					);
 					if (!isRequired) propSchema += ".optional()";
-					return `${indent}${key}: ${propSchema}`;
+					const safeKey = isValidJsIdentifier(key) ? key : serializeJsString(key);
+					return `${indent}${safeKey}: ${propSchema}`;
 				})
 				.join(",\n");
 
@@ -1498,17 +1676,24 @@ const processOpenapiSync = async (
 				}
 			});
 
-			const enumValues = allEnumValues.map((v) => JSON.stringify(v)).join(", ");
+			const enumValues = allEnumValues
+				.map((v) => serializeJsLiteral(v))
+				.filter((v): v is string => v !== undefined)
+				.join(", ");
 
 			if (library === "zod") {
-				let result = `z.enum([${enumValues}])`;
-				if (hasNull) result += ".nullable()";
-				return result;
+				return buildZodEnumExpression(allEnumValues, hasNull);
 			} else if (library === "yup") {
+				if (allEnumValues.length === 0) {
+					return hasNull ? "yup.mixed().nullable()" : "yup.mixed()";
+				}
 				let result = `yup.mixed().oneOf([${enumValues}])`;
 				if (hasNull) result += ".nullable()";
 				return result;
 			} else {
+				if (allEnumValues.length === 0) {
+					return hasNull ? "Joi.valid(null)" : "Joi.any()";
+				}
 				let result = `Joi.valid(${enumValues})`;
 				if (hasNull) result += ".allow(null)";
 				return result;
@@ -1534,20 +1719,24 @@ const processOpenapiSync = async (
 								str += ".url()";
 							else if (schema.format === "date-time") str += ".datetime()";
 							else if (schema.format === "date") str += ".date()";
-							if (schema.minLength) str += `.min(${schema.minLength})`;
-							if (schema.maxLength) str += `.max(${schema.maxLength})`;
-							if ((schema as any).pattern)
-								str += `.regex(/${(schema as any).pattern}/)`;
+							if (isFiniteNumber(schema.minLength) && schema.minLength)
+								str += `.min(${schema.minLength})`;
+							if (isFiniteNumber(schema.maxLength) && schema.maxLength)
+								str += `.max(${schema.maxLength})`;
+							if (typeof (schema as any).pattern === "string")
+								str += `.regex(new RegExp(${serializeJsString((schema as any).pattern)}))`;
 							return str;
 						} else if (library === "yup") {
 							let str = "yup.string()";
 							if (schema.format === "email") str += ".email()";
 							else if (schema.format === "url" || schema.format === "uri")
 								str += ".url()";
-							if (schema.minLength) str += `.min(${schema.minLength})`;
-							if (schema.maxLength) str += `.max(${schema.maxLength})`;
-							if ((schema as any).pattern)
-								str += `.matches(/${(schema as any).pattern}/)`;
+							if (isFiniteNumber(schema.minLength) && schema.minLength)
+								str += `.min(${schema.minLength})`;
+							if (isFiniteNumber(schema.maxLength) && schema.maxLength)
+								str += `.max(${schema.maxLength})`;
+							if (typeof (schema as any).pattern === "string")
+								str += `.matches(new RegExp(${serializeJsString((schema as any).pattern)}))`;
 							return str;
 						} else {
 							let str = "Joi.string()";
@@ -1557,10 +1746,12 @@ const processOpenapiSync = async (
 							else if (schema.format === "uuid")
 								str += ".guid({ version: 'uuidv4' })";
 							else if (schema.format === "date-time") str += ".isoDate()";
-							if (schema.minLength) str += `.min(${schema.minLength})`;
-							if (schema.maxLength) str += `.max(${schema.maxLength})`;
-							if ((schema as any).pattern)
-								str += `.pattern(/${(schema as any).pattern}/)`;
+							if (isFiniteNumber(schema.minLength) && schema.minLength)
+								str += `.min(${schema.minLength})`;
+							if (isFiniteNumber(schema.maxLength) && schema.maxLength)
+								str += `.max(${schema.maxLength})`;
+							if (typeof (schema as any).pattern === "string")
+								str += `.pattern(new RegExp(${serializeJsString((schema as any).pattern)}))`;
 							return str;
 						}
 					case "integer":
@@ -1568,12 +1759,12 @@ const processOpenapiSync = async (
 						if (library === "zod") {
 							let num = "z.number()";
 							if (type === "integer") num += ".int()";
-							if (schema.minimum !== undefined) {
+							if (isFiniteNumber(schema.minimum)) {
 								if ((schema as any).exclusiveMinimum)
 									num += `.gt(${schema.minimum})`;
 								else num += `.min(${schema.minimum})`;
 							}
-							if (schema.maximum !== undefined) {
+							if (isFiniteNumber(schema.maximum)) {
 								if ((schema as any).exclusiveMaximum)
 									num += `.lt(${schema.maximum})`;
 								else num += `.max(${schema.maximum})`;
@@ -1582,20 +1773,20 @@ const processOpenapiSync = async (
 						} else if (library === "yup") {
 							let num = "yup.number()";
 							if (type === "integer") num += ".integer()";
-							if (schema.minimum !== undefined)
+							if (isFiniteNumber(schema.minimum))
 								num += `.min(${schema.minimum})`;
-							if (schema.maximum !== undefined)
+							if (isFiniteNumber(schema.maximum))
 								num += `.max(${schema.maximum})`;
 							return num;
 						} else {
 							let num = "Joi.number()";
 							if (type === "integer") num += ".integer()";
-							if (schema.minimum !== undefined) {
+							if (isFiniteNumber(schema.minimum)) {
 								if ((schema as any).exclusiveMinimum)
 									num += `.greater(${schema.minimum})`;
 								else num += `.min(${schema.minimum})`;
 							}
-							if (schema.maximum !== undefined) {
+							if (isFiniteNumber(schema.maximum)) {
 								if ((schema as any).exclusiveMaximum)
 									num += `.less(${schema.maximum})`;
 								else num += `.max(${schema.maximum})`;
@@ -1649,7 +1840,11 @@ const processOpenapiSync = async (
 			let newEndpointUrl = endpointUrl;
 			config?.endpoints?.value?.replaceWords?.forEach(
 				(replaceWord: IConfigReplaceWord, indx) => {
-					const regexp = new RegExp(replaceWord.replace, "g");
+					const regexp = compileConfigRegex(
+						replaceWord.replace,
+						"g",
+						`endpoints.value.replaceWords[${indx}].replace`,
+					);
 					newEndpointUrl = newEndpointUrl.replace(
 						regexp,
 						replaceWord.with || "",
@@ -1692,7 +1887,11 @@ const processOpenapiSync = async (
 							}
 							// Use regex match if regex is provided
 							else if (endpoint.regex) {
-								const pathRegex = new RegExp(endpoint.regex);
+								const pathRegex = compileConfigRegex(
+									endpoint.regex,
+									undefined,
+									"endpoints.include.endpoints.regex",
+								);
 								return pathRegex.test(path) && methodMatches;
 							}
 
@@ -1731,7 +1930,11 @@ const processOpenapiSync = async (
 
 						// Use regex match if regex is provided
 						else if (endpoint.regex) {
-							const pathRegex = new RegExp(endpoint.regex);
+							const pathRegex = compileConfigRegex(
+								endpoint.regex,
+								undefined,
+								"endpoints.exclude.endpoints.regex",
+							);
 							return pathRegex.test(path) && methodMatches;
 						}
 
@@ -1749,6 +1952,7 @@ const processOpenapiSync = async (
 
 	Object.keys(spec.paths || {}).forEach((endpointPath) => {
 		const endpointSpec = spec.paths[endpointPath];
+		if (!endpointSpec || typeof endpointSpec !== "object") return;
 
 		const endpointMethods = Object.keys(endpointSpec);
 		endpointMethods.forEach((_method) => {
@@ -1822,52 +2026,91 @@ const processOpenapiSync = async (
 			const queryParams = allResolvedParams.filter((p) => p.in === "query");
 			const headerParams = allResolvedParams.filter((p) => p.in === "header");
 
+			const usedParamNames = new Set<string>();
+			const safeVarNames = endpoint.variables.map((v) => {
+				const base = sanitizeTsIdentifier(v, "param");
+				let candidate = base;
+				let dupIdx = 2;
+				while (usedParamNames.has(candidate)) {
+					candidate = `${base}_${dupIdx++}`;
+				}
+				usedParamNames.add(candidate);
+				return candidate;
+			});
+
+			const relPathParts: Array<
+				{ kind: "static"; value: string } | { kind: "var"; name: string }
+			> = [];
+			const appendStaticPart = (chunk: string) => {
+				if (!chunk && relPathParts.length > 0) return;
+				const last = relPathParts[relPathParts.length - 1];
+				if (last && last.kind === "static") {
+					last.value += chunk;
+				} else {
+					relPathParts.push({ kind: "static", value: chunk });
+				}
+			};
+
+			let varIdx = 0;
 			const relPathTxt = endpoint.pathParts
-				.map((part) => {
-					// check if part is a variable
-					if (part[0] === "{" && part[part.length - 1] === "}") {
-						const s = part.replace(/{/, "").replace(/}/, "");
-						part = `\${${s}}`;
+				.map((part, idx) => {
+					if (idx > 0) {
+						appendStaticPart("/");
 					}
-
-					//api/<userId>
-					else if (part[0] === "<" && part[part.length - 1] === ">") {
-						const s = part.replace(/</, "").replace(/>/, "");
-						part = `\${${s}}`;
+					const isBraceVar = part[0] === "{" && part[part.length - 1] === "}";
+					const isAngleVar = part[0] === "<" && part[part.length - 1] === ">";
+					const isColonVar = part[0] === ":";
+					if (isBraceVar || isAngleVar || isColonVar) {
+						const safeVar = safeVarNames[varIdx++] || "param";
+						relPathParts.push({ kind: "var", name: safeVar });
+						return `\${${safeVar}}`;
 					}
-
-					//api/:userId
-					else if (part[0] === ":") {
-						const s = part.replace(/:/, "");
-						part = `\${${s}}`;
-					}
+					appendStaticPart(part);
 					return part;
 				})
-				.join("/");
+				.join("");
 
 			let params = "";
 			if (endpoint.variables.length > 0) {
 				params = endpoint.variables
-					.map((v) => {
+					.map((v, idx) => {
 						const param = pathParams.find((p) => p.name === v);
 						const schema = resolveSchemaSpec(spec, param?.schema || param);
 						const { tsType } = resolveOpenApiParamType(schema);
-						return `${v}:${tsType}`;
+						const safeVar = safeVarNames[idx] || sanitizeTsIdentifier(v, "param");
+						return `${safeVar}:${tsType}`;
 					})
 					.join(",");
 			}
 
-			const endpointUrlTxt =
-				(config?.endpoints?.value?.includeServer ? serverUrl : "") +
-				relPathTxt;
-
-			let endpointUrl = `"${endpointUrlTxt}"`;
+			let endpointUrl: string;
 			if (endpoint.variables.length > 0) {
-				endpointUrl = `(${params})=> \`${endpointUrlTxt}\``;
+				const prefixUrl = config?.endpoints?.value?.includeServer
+					? serverUrl
+					: "";
+				const templateParts = relPathParts.map((part) => ({ ...part }));
+				if (prefixUrl) {
+					if (templateParts.length > 0 && templateParts[0].kind === "static") {
+						templateParts[0].value = prefixUrl + templateParts[0].value;
+					} else {
+						templateParts.unshift({ kind: "static", value: prefixUrl });
+					}
+				}
+				const escapedTemplateBody = templateParts
+					.map((part) =>
+						part.kind === "static"
+							? escapeJsTemplateLiteral(treatEndpointUrl(part.value))
+							: `\${${part.name}}`,
+					)
+					.join("");
+				endpointUrl = `(${params})=> \`${escapedTemplateBody}\``;
+			} else {
+				const rawEndpointUrl = treatEndpointUrl(
+					(config?.endpoints?.value?.includeServer ? serverUrl : "") +
+						endpointPath,
+				);
+				endpointUrl = serializeJsString(rawEndpointUrl);
 			}
-
-			//treat endpoint url
-			endpointUrl = treatEndpointUrl(endpointUrl);
 
 			let pathTypeCnt = "";
 			if (pathParams.length > 0) {
@@ -1922,6 +2165,9 @@ const processOpenapiSync = async (
 							name,
 						);
 						if (formattedName) name = `${typePrefix}${formattedName}`;
+					}
+					if (!isPython) {
+						name = sanitizeTsIdentifier(name, `${typePrefix || "I"}Query`);
 					}
 					queryTypeNameForClient = name;
 					const typeContent = isPython
@@ -1991,6 +2237,7 @@ const processOpenapiSync = async (
 					if (formattedName)
 						validationName = `${validationPrefix}${formattedName}${validationSuffix}`;
 				}
+				validationName = sanitizeTsIdentifier(validationName, "IQuerySchema");
 
 				const properties = queryParams
 					.map((param) => {
@@ -2003,7 +2250,10 @@ const processOpenapiSync = async (
 									? "yup.string()"
 									: "z.string()";
 						const optional = param.required ? "" : ".optional()";
-						return `  ${param.name}: ${schema}${optional}`;
+						const safeParamKey = isValidJsIdentifier(param.name)
+							? param.name
+							: serializeJsString(param.name);
+						return `  ${safeParamKey}: ${schema}${optional}`;
 					})
 					.join(",\n");
 
@@ -2066,6 +2316,9 @@ const processOpenapiSync = async (
 							name,
 						);
 						if (formattedName) name = `${typePrefix}${formattedName}`;
+					}
+					if (!isPython) {
+						name = sanitizeTsIdentifier(name, `${typePrefix || "I"}DTO`);
 					}
 					dtoTypeNameForClient = name;
 					const typeContent = isPython
@@ -2149,6 +2402,7 @@ const processOpenapiSync = async (
 							if (formattedName)
 								validationName = `${validationPrefix}${formattedName}${validationSuffix}`;
 						}
+						validationName = sanitizeTsIdentifier(validationName, "IDTOSchema");
 
 						const dtoSchema = convertToValidationSchema(
 							requestBody.content[primaryContentType].schema as IOpenApSchemaSpec,
@@ -2210,6 +2464,9 @@ const processOpenapiSync = async (
 								name,
 							);
 							if (formattedName) name = `${typePrefix}${formattedName}`;
+						}
+						if (!isPython) {
+							name = sanitizeTsIdentifier(name, `${typePrefix || "I"}Response`);
 						}
 						// Use 200/201 response as the main response type for client generation
 						if (code === "200" || code === "201" || !responseTypeNameForClient) {
@@ -2397,7 +2654,8 @@ const processOpenapiSync = async (
 							.forEach((line) => pyDocLines.push(line.replace(/\*\*/g, "")));
 					}
 
-					doc = `"""\n${pyDocLines.join("\n")}${curl}\n"""\n`;
+					const rawPyDocBody = `${pyDocLines.join("\n")}${curl}`;
+					doc = `"""\n${escapePythonDocstring(rawPyDocBody)}\n"""\n`;
 				} else {
 					const safeDescription = eSpec?.description
 						? escapeJsDoc(eSpec.description)
@@ -2425,7 +2683,7 @@ const processOpenapiSync = async (
 			? `\n * **Response**: ${Object.entries(responseTypeObject)
 					.map(
 						([code, type]) =>
-							`\n    - **${code}**:  ${renderTypeRefMD(type, 2)}  `,
+							`\n    - **${escapeJsDoc(code)}**:  ${renderTypeRefMD(type, 2)}  `,
 					)
 					.join("")}`
 			: ""
@@ -2455,26 +2713,43 @@ const processOpenapiSync = async (
 
 			if (isPython) {
 				name = sanitizePythonIdentifier(name);
+			} else {
+				name = sanitizeTsIdentifier(name, endpoint.name || "endpoint");
 			}
 
+			const exportedEndpointName = isPython
+				? sanitizePythonIdentifier(`${endpointPrefix}${name}`)
+				: sanitizeTsIdentifier(`${endpointPrefix}${name}`, "endpoint");
+
 			const content = {
-				method: `"${method}"`,
-				operationId: `"${eSpec?.operationId}"`,
+				method: serializeJsString(method),
+				operationId: serializeJsString(eSpec?.operationId || ""),
 				url: endpointUrl,
 				tags: eSpec?.tags || [],
 			};
 
-			const pythonEndpointUrl = `"${(config?.endpoints?.value?.includeServer ? serverUrl : "") + endpointPath}"`;
-			const pythonEndpointObjectValue = `Endpoint(\n    method="${method}",\n    operationId="${eSpec?.operationId || ""}",\n    url=${pythonEndpointUrl},\n    tags=[${(eSpec?.tags || []).map((tag: string) => `"${tag}"`).join(", ")}]\n)`;
+			const pythonEndpointUrl = serializePythonString(
+				treatEndpointUrl(
+					(config?.endpoints?.value?.includeServer ? serverUrl : "") +
+						endpointPath,
+				),
+			);
+			const pythonEndpointObjectValue = `Endpoint(\n    method=${serializePythonString(method)},\n    operationId=${serializePythonString(eSpec?.operationId || "")},\n    url=${pythonEndpointUrl},\n    tags=[${(eSpec?.tags || []).map((tag: string) => serializePythonString(tag)).join(", ")}]\n)`;
 
 			if (isSharedPaths) {
+				const sharedRelPathParts = relPathParts.map((part) =>
+					part.kind === "static"
+						? { kind: "static" as const, value: treatEndpointUrl(part.value) }
+						: part,
+				);
 				const descriptor: SharedPathEndpointDescriptor = {
 					doc,
-					name: `${endpointPrefix}${name}`,
+					name: exportedEndpointName,
 					method,
 					endpointPath,
 					relPath: treatEndpointUrl(relPathTxt),
-					variables: endpoint.variables,
+					relPathParts: sharedRelPathParts,
+					variables: safeVarNames,
 					paramSignature: params,
 					isObject: config?.endpoints?.value?.type === "object",
 					content,
@@ -2489,8 +2764,8 @@ const processOpenapiSync = async (
 				}
 			} else {
 				const endpointContent = isPython
-					? `${endpointPrefix}${name} = ${pythonEndpointObjectValue}\n${doc ? `${doc}` : ""}\n\n`
-					: `${doc}export const ${endpointPrefix}${name} = ${config?.endpoints?.value?.type === "object" ? JSONStringify(content) : endpointUrl};\n`;
+					? `${exportedEndpointName} = ${pythonEndpointObjectValue}\n${doc ? `${doc}` : ""}\n\n`
+					: `${doc}export const ${exportedEndpointName} = ${config?.endpoints?.value?.type === "object" ? JSONStringify(content) : endpointUrl};\n`;
 
 				if (isFolderSplit) {
 					folderGroups[folderName].endpoints += endpointContent;
@@ -2516,7 +2791,7 @@ const processOpenapiSync = async (
 
 			// Collect endpoint information for client generation
 			const endpointInfo: EndpointInfo = {
-				name: `${endpointPrefix}${name}`,
+				name: exportedEndpointName,
 				method,
 				path: endpointPath,
 				summary: eSpec?.summary,
@@ -2560,7 +2835,7 @@ const processOpenapiSync = async (
 	});
 
 	// Store collected endpoints for client generation and inspect queries
-	storeEndpoints(apiName, collectedEndpoints);
+	storeEndpoints(apiName, collectedEndpoints, plan.writeGeneratedFiles);
 
 	if (!plan.writeGeneratedFiles) {
 		return { success: true, filesWritten: [], warnings: [] };
@@ -2570,17 +2845,22 @@ const processOpenapiSync = async (
 	if (isFolderSplit) {
 		const pythonEndpointsHeader =
 			"from dataclasses import dataclass\nfrom typing import List\n\n@dataclass\nclass Endpoint:\n    method: str\n    operationId: str\n    url: str\n    tags: List[str]\n\n\n\n";
+		const apiBaseDir = path.resolve(rootUsingCwd, folderPath);
 		// Write files for each folder group
 		for (const [folderName, group] of Object.entries(folderGroups)) {
 			if (group.endpoints || group.types || (group.endpointDescriptors && group.endpointDescriptors.length > 0)) {
-				const folderPathForGroup = path.join(folderPath, folderName);
+				const folderPathForGroup = assertPathWithinBase(
+					apiBaseDir,
+					path.resolve(apiBaseDir, folderName),
+					"folderSplit directory",
+				);
 
 				// Write endpoints file
 				if (group.endpoints || (group.endpointDescriptors && group.endpointDescriptors.length > 0)) {
-					const endpointsFilePath = path.resolve(
-						rootUsingCwd,
-						folderPathForGroup,
-						`endpoints.${ext}`,
+					const endpointsFilePath = assertPathWithinBase(
+						apiBaseDir,
+						path.resolve(folderPathForGroup, `endpoints.${ext}`),
+						"folderSplit endpoints file",
 					);
 					await fs.promises.mkdir(path.dirname(endpointsFilePath), {
 						recursive: true,
@@ -2601,10 +2881,10 @@ const processOpenapiSync = async (
 
 				// Write types file
 				if (group.types || group.endpoints || (group.endpointDescriptors && group.endpointDescriptors.length > 0)) {
-					const typesFilePath = path.resolve(
-						rootUsingCwd,
-						folderPathForGroup,
-						`types.${ext}`,
+					const typesFilePath = assertPathWithinBase(
+						apiBaseDir,
+						path.resolve(folderPathForGroup, `types.${ext}`),
+						"folderSplit types file",
 					);
 					await fs.promises.mkdir(path.dirname(typesFilePath), {
 						recursive: true,
@@ -2638,20 +2918,20 @@ const processOpenapiSync = async (
 								? 'import * as yup from "yup";'
 								: 'import { z } from "zod";';
 
-					const validationFilePath = path.resolve(
-						rootUsingCwd,
-						folderPathForGroup,
-						"validations.ts",
+					const validationFilePath = assertPathWithinBase(
+						apiBaseDir,
+						path.resolve(folderPathForGroup, "validations.ts"),
+						"folderSplit validations file",
 					);
 					await fs.promises.mkdir(path.dirname(validationFilePath), {
 						recursive: true,
 					});
 
-					await writeFileWithCustomCode(
+					writtenFiles.push(await writeFileWithCustomCode(
 						validationFilePath,
 						`${importStatement}\n\n${group.validation}`,
 						config,
-					);
+					));
 				}
 			}
 		}
@@ -2806,6 +3086,10 @@ const processOpenapiSync = async (
 				`Add it manually or check for unresolved $ref pointers in your OpenAPI spec.`,
 			);
 		}
+	}
+
+	if (plan.usePersistentStateCache) {
+		setState(apiName, spec);
 	}
 
 	if (plan.updateLockAndSnapshot) {

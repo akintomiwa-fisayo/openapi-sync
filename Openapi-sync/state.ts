@@ -1,6 +1,7 @@
 import path from "path";
 import { IOpenApiSpec } from "../types";
 import fs from "fs";
+import { isPlainObject } from "../helpers";
 
 /**
  * Get directory path for persistent state cache
@@ -40,14 +41,11 @@ let db: Record<string, any> = {};
 try {
   if (fs.existsSync(dbPath)) {
     const content = fs.readFileSync(dbPath, "utf-8");
-    db = JSON.parse(content);
+    const parsed = JSON.parse(content);
+    db = isPlainObject(parsed) ? parsed : {};
   }
-} catch (error) {
-  try {
-    db = require(dbPath);
-  } catch (_) {
-    db = {};
-  }
+} catch (_) {
+  db = {};
 }
 
 /**

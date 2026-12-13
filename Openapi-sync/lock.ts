@@ -3,6 +3,7 @@ import fs from "fs";
 import path from "path";
 import { IApiSource, IOpenApiSpec, SpecLockEntry, SpecLockFile } from "../types";
 import { SpecLockNotFoundError, SpecPinMismatchError } from "../errors";
+import { assertPathWithinBase, isPlainObject, redactUrl } from "../helpers";
 import { extractApiSha256, extractApiUrl, extractApiVersion } from "./spec-auth";
 
 const HTTP_METHODS = ["get", "post", "put", "delete", "patch", "options", "head", "trace"];
@@ -103,14 +104,7 @@ export function extractSpecMetadata(spec: Record<string, any> | null | undefined
 export function sanitizeSourceForLock(source: string, cwd: string = process.cwd()): string {
   if (!source) return source;
   if (source.startsWith("http://") || source.startsWith("https://")) {
-    try {
-      const parsed = new URL(source);
-      parsed.username = "";
-      parsed.password = "";
-      return parsed.toString();
-    } catch (_) {
-      return source;
-    }
+    return redactUrl(source);
   }
 
   const resolved = path.isAbsolute(source) ? source : path.resolve(cwd, source);
@@ -149,7 +143,7 @@ export function loadLockFile(cwd: string = process.cwd()): SpecLockFile {
   try {
     if (fs.existsSync(lockPath)) {
       const parsed = JSON.parse(fs.readFileSync(lockPath, "utf-8"));
-      if (parsed && typeof parsed === "object" && parsed.apis && typeof parsed.apis === "object") {
+      if (isPlainObject(parsed) && isPlainObject(parsed.apis)) {
         return {
           lockfileVersion: 1,
           apis: parsed.apis,
@@ -184,17 +178,28 @@ export function loadSpecSnapshot(
 ): IOpenApiSpec | null {
   const lock = loadLockFile(cwd);
   const lockEntry = lock.apis[apiName];
-  const candidatePaths = [
-    lockEntry?.snapshotPath ? path.resolve(cwd, lockEntry.snapshotPath) : null,
-    getSnapshotFilePath(apiName, cwd),
-  ].filter((p): p is string => Boolean(p));
+  const candidatePaths: string[] = [];
+
+  if (lockEntry?.snapshotPath && typeof lockEntry.snapshotPath === "string") {
+    try {
+      const safeCustomPath = assertPathWithinBase(
+        path.join(cwd, ".openapi-sync"),
+        path.resolve(cwd, lockEntry.snapshotPath),
+        "lockfile snapshotPath"
+      );
+      candidatePaths.push(safeCustomPath);
+    } catch (_) {
+      // Ignore out-of-bounds snapshotPath entries and fall back to canonical path
+    }
+  }
+  candidatePaths.push(getSnapshotFilePath(apiName, cwd));
 
   for (const snapPath of candidatePaths) {
     try {
       if (fs.existsSync(snapPath)) {
         const raw = fs.readFileSync(snapPath, "utf-8");
         const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === "object") {
+        if (isPlainObject(parsed)) {
           return parsed as IOpenApiSpec;
         }
       }

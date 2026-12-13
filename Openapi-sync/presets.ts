@@ -115,7 +115,18 @@ function deepMergePreset(src: any, target: any): any {
   if (typeof target !== "object" || target === null) return target ?? src;
   const result: any = { ...src };
   for (const key of Object.keys(target)) {
-    if (key in src && typeof src[key] === "object" && typeof target[key] === "object" && !Array.isArray(target[key])) {
+    if (key === "__proto__" || key === "constructor" || key === "prototype") {
+      continue;
+    }
+    if (
+      Object.prototype.hasOwnProperty.call(src, key) &&
+      typeof src[key] === "object" &&
+      src[key] !== null &&
+      !Array.isArray(src[key]) &&
+      typeof target[key] === "object" &&
+      target[key] !== null &&
+      !Array.isArray(target[key])
+    ) {
       result[key] = deepMergePreset(src[key], target[key]);
     } else {
       result[key] = target[key];

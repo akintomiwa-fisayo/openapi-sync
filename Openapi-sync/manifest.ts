@@ -1,5 +1,12 @@
 import fs from "fs";
 import path from "path";
+import { IConfig } from "../types";
+import {
+  assertPathWithinAnyBase,
+  canonicalizePath,
+  isPlainObject,
+  validateApiName,
+} from "../helpers";
 
 export function getManifestPath(cwd: string = process.cwd()): string {
   return path.join(cwd, ".openapi-sync", "manifest.json");
@@ -12,15 +19,138 @@ export type ManifestData = Record<string, any> & {
   configClientTypes?: Record<string, string>;
 };
 
-/** Load the current manifest from disk. Returns {} if not found. */
+const MANIFEST_META_KEYS = new Set([
+  "clients",
+  "staleClients",
+  "clientTypes",
+  "configClientTypes",
+  "clientMeta",
+]);
+const FORBIDDEN_PURGE_SEGMENTS = new Set([".git", ".openapi-sync", "node_modules"]);
+
+/** Load the current manifest from disk. Returns {} if not found or invalid. */
 export function loadManifest(cwd: string = process.cwd()): ManifestData {
   const manifestPath = getManifestPath(cwd);
   try {
     if (fs.existsSync(manifestPath)) {
-      return JSON.parse(fs.readFileSync(manifestPath, "utf-8"));
+      const parsed = JSON.parse(fs.readFileSync(manifestPath, "utf-8"));
+      if (isPlainObject(parsed)) {
+        return parsed;
+      }
     }
   } catch (_) {}
   return {};
+}
+
+/**
+ * Compute all resolved base directories inside which purge is permitted to delete files.
+ * Includes configured output folders (including monorepo relative dirs like "../shared/api"),
+ * per-API output dirs, and client generation outputDirs, while never returning cwd itself.
+ */
+export function getAllowedPurgeBaseDirs(
+  config: IConfig | null | undefined,
+  cwd: string = process.cwd(),
+  manifest?: ManifestData
+): string[] {
+  const resolvedCwd = canonicalizePath(cwd);
+  const allowed = new Set<string>();
+  const configFolder = typeof config?.folder === "string" ? config.folder : "";
+
+  const tryAddDir = (candidate: string | undefined) => {
+    if (!candidate || typeof candidate !== "string" || candidate.trim() === "") return;
+    const resolved = canonicalizePath(path.resolve(resolvedCwd, candidate));
+    if (resolved !== resolvedCwd) {
+      allowed.add(resolved);
+    }
+  };
+
+  if (configFolder.trim() !== "") {
+    tryAddDir(configFolder);
+  }
+
+  for (const apiName of Object.keys(config?.api || {})) {
+    try {
+      const safeApi = validateApiName(apiName);
+      tryAddDir(path.join(configFolder, safeApi));
+    } catch (_) {}
+  }
+
+  const outDirCfg = config?.clientGeneration?.outputDir;
+  if (typeof outDirCfg === "string") {
+    tryAddDir(outDirCfg);
+  } else if (isPlainObject(outDirCfg)) {
+    for (const dirVal of Object.values(outDirCfg)) {
+      if (typeof dirVal === "string") {
+        tryAddDir(dirVal);
+      }
+    }
+  }
+
+  if (manifest && isPlainObject(manifest)) {
+    for (const key of Object.keys(manifest)) {
+      if (MANIFEST_META_KEYS.has(key) || key.startsWith(".") || key === "node_modules") {
+        continue;
+      }
+      try {
+        const safeApi = validateApiName(key);
+        tryAddDir(path.join(configFolder, safeApi));
+      } catch (_) {}
+    }
+  }
+
+  return Array.from(allowed);
+}
+
+/**
+ * Return true iff `targetPath` is strictly contained within `allowedBaseDirs`
+ * and does not touch protected directories (.git, .openapi-sync, node_modules).
+ */
+export function isPathSafeForPurge(
+  targetPath: string,
+  allowedBaseDirs: string[],
+  cwd: string = process.cwd()
+): boolean {
+  if (!targetPath || allowedBaseDirs.length === 0) return false;
+  const resolvedCwd = canonicalizePath(cwd);
+  const resolvedTarget = canonicalizePath(path.resolve(resolvedCwd, targetPath));
+  if (resolvedTarget === resolvedCwd) return false;
+
+  const targetSegments = resolvedTarget.split(path.sep);
+  if (targetSegments.some((seg) => FORBIDDEN_PURGE_SEGMENTS.has(seg))) {
+    return false;
+  }
+
+  try {
+    assertPathWithinAnyBase(allowedBaseDirs, resolvedTarget, "purge target");
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+/**
+ * Return true iff `dirPath` is safe to remove as an empty directory after purging files.
+ */
+export function isDirSafeToRemoveEmpty(
+  dirPath: string,
+  allowedBaseDirs: string[],
+  cwd: string = process.cwd()
+): boolean {
+  if (!dirPath || allowedBaseDirs.length === 0) return false;
+  const resolvedCwd = canonicalizePath(cwd);
+  const resolvedDir = canonicalizePath(path.resolve(resolvedCwd, dirPath));
+  if (resolvedDir === resolvedCwd) return false;
+
+  const dirSegments = resolvedDir.split(path.sep);
+  if (dirSegments.some((seg) => FORBIDDEN_PURGE_SEGMENTS.has(seg))) {
+    return false;
+  }
+
+  if (isPathSafeForPurge(resolvedDir, allowedBaseDirs, cwd)) {
+    return true;
+  }
+
+  return allowedBaseDirs.some((base) => canonicalizePath(base) === resolvedDir);
 }
 
 /** Save updated manifest to disk. */

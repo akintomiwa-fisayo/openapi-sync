@@ -3,6 +3,7 @@ import fs from "fs";
 import path from "path";
 import { makeLogger } from "../logger";
 import { PRESETS, PresetName } from "./presets";
+import { validateApiName } from "../helpers";
 
 interface InitAnswers {
   configFormat: "json" | "typescript" | "javascript";
@@ -754,6 +755,20 @@ export const nonInteractiveInit = async (
 
   const apiSource = opts.apiSource || opts.apiUrl || opts.apiFile || "";
 
+  let safeApiName: string;
+  try {
+    safeApiName = validateApiName(apiName);
+  } catch (err: any) {
+    const msg = err instanceof Error ? err.message : String(err);
+    errors.push(msg);
+    return {
+      success: false,
+      configFile: "",
+      message: msg,
+      errors,
+    };
+  }
+
   // ── Construct config object ───────────────────────────────────────────────
   const apiEntry = (() => {
     if (opts.auth) {
@@ -806,7 +821,7 @@ export const nonInteractiveInit = async (
 
   const config: any = {
     folder: outputFolder,
-    api: { [apiName]: apiEntry },
+    api: { [safeApiName]: apiEntry },
   };
 
   if (opts.preset) {
@@ -824,7 +839,7 @@ export const nonInteractiveInit = async (
       config.clientGeneration = {
         enabled: true,
         type: clientType,
-        outputDir: path.join(outputFolder, apiName, "client"),
+        outputDir: path.join(outputFolder, safeApiName, "client"),
       };
       if (clientType === "react-query") {
         config.clientGeneration.reactQuery = { version: 5, mutations: true };
@@ -861,7 +876,7 @@ export const nonInteractiveInit = async (
       config.clientGeneration = {
         enabled: true,
         type: clientType,
-        outputDir: path.join(outputFolder, apiName, "client"),
+        outputDir: path.join(outputFolder, safeApiName, "client"),
       };
       if (clientType === "react-query") {
         config.clientGeneration.reactQuery = { version: 5, mutations: true };
